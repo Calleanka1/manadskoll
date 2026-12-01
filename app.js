@@ -37,7 +37,7 @@ async function requestToken(prompt){
   const c=CFG();if(!c.client)throw new Error("Klient-ID saknas");
   await gsiReady();
   return new Promise((res,rej)=>{
-    if(!GS.tc||GS.cid!==c.client){GS.cid=c.client;GS.tc=google.accounts.oauth2.initTokenClient({client_id:c.client,scope:SCOPE,
+    if(!GS.tc||GS.cid!==c.client+"|"+(c.hint||"")){GS.cid=c.client+"|"+(c.hint||"");GS.tc=google.accounts.oauth2.initTokenClient({client_id:c.client,scope:SCOPE,hint:c.hint||undefined,
       callback:r=>{if(r.error){GS.rej&&GS.rej(new Error(r.error_description||r.error));return}GS.token=r.access_token;GS.exp=Date.now()+(Number(r.expires_in||3600)-60)*1000;GS.res&&GS.res(r.access_token)},
       error_callback:e=>GS.rej&&GS.rej(new Error(e&&e.type==="popup_closed"?"Inloggningen avbröts":(e&&e.message)||"Inloggning misslyckades"))})}
     GS.res=res;GS.rej=rej;GS.tc.requestAccessToken({prompt})});
@@ -113,11 +113,11 @@ async function api(fn,args,msg){
 }
 function openConnect(first){
   const c=CFG();
-  modal(`<form id="cf"><h3>Koppla till Google</h3><p style="color:var(--mute);margin:0 0 4px">Klistra in ditt OAuth-klient-ID från Google Cloud Console och Kalkylarkets ID.</p><label>OAuth-klient-ID</label><input name="client" required placeholder="123…apps.googleusercontent.com" autocomplete="off" value="${esc(c.client||"")}"><label>Kalkylarkets ID</label><input name="sheet" required autocomplete="off" value="${esc(c.sheet||DEFAULT_SHEET)}"><div class="note">Kalkylarkets ID är texten mellan /d/ och /edit i adressen.</div><div class="acts">${first?"":'<button type="button" class="btn soft" id="cc">Avbryt</button>'}<button type="button" class="btn soft" id="lo" style="margin-right:auto;color:var(--red)">Logga ut och rensa</button><button class="btn pri">Spara</button></div></form>`);
+  modal(`<form id="cf"><h3>Koppla till Google</h3><p style="color:var(--mute);margin:0 0 4px">Klistra in ditt OAuth-klient-ID från Google Cloud Console och Kalkylarkets ID.</p><label>OAuth-klient-ID</label><input name="client" required placeholder="123…apps.googleusercontent.com" autocomplete="off" value="${esc(c.client||"")}"><label>Din Google-mejl (valfritt, hoppar över kontoväljaren)</label><input name="hint" type="email" autocomplete="off" placeholder="namn@gmail.com" value="${esc(c.hint||"")}"><label>Kalkylarkets ID</label><input name="sheet" required autocomplete="off" value="${esc(c.sheet||DEFAULT_SHEET)}"><div class="note">Kalkylarkets ID är texten mellan /d/ och /edit i adressen.</div><div class="acts">${first?"":'<button type="button" class="btn soft" id="cc">Avbryt</button>'}<button type="button" class="btn soft" id="lo" style="margin-right:auto;color:var(--red)">Logga ut och rensa</button><button class="btn pri">Spara</button></div></form>`);
   if(!first)$("#cc").onclick=closeModal;
   $("#lo").onclick=()=>{try{if(GS.token&&window.google&&google.accounts)google.accounts.oauth2.revoke(GS.token)}catch(e){}GS.token="";GS.exp=0;try{localStorage.removeItem(CACHEK)}catch(e){}S.data={payday:26,savePct:.1,carry:false,cats:[],expenses:[],bills:[],income:[],budget:[],goals:[]};S.loaded=false;render();closeModal();toast("Utloggad. Sparade uppgifter på enheten är borttagna.")};
   $("#cf").onsubmit=e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));
-    try{localStorage.setItem(CFGK,JSON.stringify({client:f.client.trim(),sheet:f.sheet.trim()}))}catch(_){}
+    try{localStorage.setItem(CFGK,JSON.stringify({client:f.client.trim(),sheet:f.sheet.trim(),hint:(f.hint||"").trim()}))}catch(_){}
     GS.tc=null;closeModal();firstLoad=true;showLogin()};
 }
 const D=()=>S.data, key=(y,i)=>y+"-"+pad(i+1);
