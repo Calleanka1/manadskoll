@@ -23,7 +23,7 @@ function normalize0(r){
   const cats=(r.cats||[]).map(c=>({name:c.name,icon:c.icon||"•",budget:Number(c.budget)||0}));
   return{payday:Number(r.payday)||26,savePct:.10,carry:false,cats,
     expenses:(r.expenses||[]).map(e=>({id:e.id,date:e.date,name:e.name,amount:Number(e.amount)||0,cat:e.cat,rec:!!e.rec})),
-    bills:(r.bills||[]).map(b=>({id:b.id,name:b.name,amount:Number(b.amount)||0,due:b.due,paid:b.paid==="Ja",cat:b.cat,month:String(b.due).slice(0,7),rec:!!b.rec})),
+    bills:(r.bills||[]).map(b=>({id:b.id,name:b.name,amount:Number(b.amount)||0,due:b.due,paid:b.paid==="Ja",cat:b.cat,month:pkP(b.due,Number(r.payday)||26),rec:!!b.rec})),
     income:(r.income||[]).map(i=>({id:i.id,name:i.name,amount:Number(i.amount)||0,month:ymStr(i.month),type:i.type||"Faktisk"})),
     budget:cats.map(c=>({cat:c.name,amount:c.budget,month:"Alla"})),goals:[]};
 }
@@ -99,7 +99,7 @@ const HORIZON=24;
 function project(o){
   const lim=addMonths(today,HORIZON).slice(0,7);let n=0;
   latestBySeries(o.expenses,x=>x.date).forEach(x=>{if(!x.rec)return;for(let i=1;i<=HORIZON;i++){const ds=addMonths(x.date,i);if(ds.slice(0,7)>lim)break;o.expenses.push({...x,id:"v"+(n++),date:ds,virt:true,src:x.id})}});
-  latestBySeries(o.bills,x=>x.due).forEach(x=>{if(!x.rec)return;for(let i=1;i<=HORIZON;i++){const ds=addMonths(x.due,i);if(ds.slice(0,7)>lim)break;o.bills.push({...x,id:"v"+(n++),due:ds,month:ds.slice(0,7),paid:false,virt:true,src:x.id})}});
+  latestBySeries(o.bills,x=>x.due).forEach(x=>{if(!x.rec)return;for(let i=1;i<=HORIZON;i++){const ds=addMonths(x.due,i);if(ds.slice(0,7)>lim)break;o.bills.push({...x,id:"v"+(n++),due:ds,month:pkP(ds,o.payday),paid:false,virt:true,src:x.id})}});
   return o;
 }
 /*
@@ -118,7 +118,7 @@ async function rollover(r){
   if(rolling)return false;rolling=true;
   try{
     const pd=Number(r.payday)||26,pkr=ds=>pkP(ds,pd),cur=pkr(today);
-    const ex=dueCopies(r.expenses,x=>x.date,pkr,cur),bi=dueCopies(r.bills,x=>x.due,ds=>ds.slice(0,7),cur);
+    const ex=dueCopies(r.expenses,x=>x.date,pkr,cur),bi=dueCopies(r.bills,x=>x.due,pkr,cur);
     if(!ex.length&&!bi.length)return false;
     if(ex.length){let row=await firstEmpty("Utgifter");for(const{x,ds}of ex){await SHEETAPI.saveExpense({id:row++,date:ds,name:x.name,amount:x.amount,cat:x.cat,rec:true})}}
     if(bi.length){let row=await firstEmpty("Räkningar");for(const{x,ds}of bi){await SHEETAPI.saveBill({id:row++,due:ds,name:x.name,amount:x.amount,cat:x.cat,paid:false,rec:true})}}
@@ -142,7 +142,7 @@ function showLogin(msg){
   $("#lc").onclick=()=>openConnect(false);
   $("#lg").onclick=async()=>{try{await requestToken("");closeModal();load()}catch(e){$("#lerr").textContent=e.message}};
 }
-function cached(){try{const r=JSON.parse(localStorage.getItem(CACHEK));if(r&&!S.loaded){S.data=normalize(r);S.loaded=true;if(firstLoad){firstLoad=false;autoMonth()}render();return true}}catch(_){}return false}
+function cached(){try{const r=JSON.parse(localStorage.getItem(CACHEK));if(r&&!S.loaded){S.data=normalize(r);S.loaded=true;if(firstLoad){firstLoad=false;const k=pk(today);S.year=+k.slice(0,4);S.mi=+k.slice(5)-1}render();return true}}catch(_){}return false}
 async function load(cb){
   const c=CFG();if(!c.client||!c.sheet){cached();openConnect(true);return}
   try{
@@ -150,7 +150,7 @@ async function load(cb){
     try{if(await rollover(r))r=await call("getData")}catch(e){if(e.auth)throw e;console.warn("Återkommande:",e)}
     try{localStorage.setItem(CACHEK,JSON.stringify(r))}catch(e){}
     S.data=normalize(r);S.loaded=true;banner("");stale(false);
-    if(firstLoad){firstLoad=false;autoMonth()}
+    if(firstLoad){firstLoad=false;const k=pk(today);S.year=+k.slice(0,4);S.mi=+k.slice(5)-1}
     render();cb&&cb();
   }catch(e){
     if(e.auth){cached();banner("");if(S.loaded)stale(true);else showLogin();return}
@@ -174,7 +174,8 @@ function openConnect(first){
 }
 const D=()=>S.data, key=(y,i)=>y+"-"+pad(i+1);
 const curKey=()=>key(S.year,S.mi);
-const pkP=(ds,pd)=>{const [y,m,d]=ds.split("-").map(Number);let mm=m,yy=y;if(pd>1&&d>=pd){mm++;if(mm>12){mm=1;yy++}}return yy+"-"+pad(mm)};
+/* Löneperiod: perioden heter som månaden då lönen kommer. Lönedag 26: 26 dec–25 jan = december. */
+function pkP(ds,pd){const [y,m,d]=String(ds).split("-").map(Number);let mm=m,yy=y;if(pd>1&&d<pd){mm--;if(mm<1){mm=12;yy--}}return yy+"-"+pad(mm)}
 const pk=ds=>pkP(ds,D().payday);
 const prevKey=k=>{let [y,m]=k.split("-").map(Number);m--;if(m<1){m=12;y--}return y+"-"+pad(m)};
 const today=(()=>{const t=new Date();return t.getFullYear()+"-"+pad(t.getMonth()+1)+"-"+pad(t.getDate())})();
