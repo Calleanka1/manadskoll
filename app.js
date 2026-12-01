@@ -24,7 +24,7 @@ function normalize0(r){
   return{payday:Number(r.payday)||26,savePct:.10,carry:false,cats,
     expenses:(r.expenses||[]).map(e=>({id:e.id,date:e.date,name:e.name,amount:Number(e.amount)||0,cat:e.cat,rec:!!e.rec})),
     bills:(r.bills||[]).map(b=>({id:b.id,name:b.name,amount:Number(b.amount)||0,due:b.due,paid:b.paid==="Ja",cat:b.cat,month:pkP(b.due,Number(r.payday)||26),rec:!!b.rec})),
-    income:(r.income||[]).map(i=>({id:i.id,name:i.name,amount:Number(i.amount)||0,month:ymStr(i.month),type:i.type||"Faktisk"})),
+    income:(r.income||[]).map(i=>({id:i.id,name:i.name,amount:Number(i.amount)||0,month:ymStr(i.month),type:i.type||"Faktisk",cat:i.type||"Faktisk",rec:!!i.rec})),
     budget:cats.map(c=>({cat:c.name,amount:c.budget,month:"Alla"})),goals:[]};
 }
 /* ---------- Google-inloggning och Sheets-API ---------- */
@@ -60,10 +60,10 @@ const nm=v=>{const n=Number(v);if(!isFinite(n)||n<0)throw new Error("Ogiltigt be
 const dt=v=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(String(v)))throw new Error("Ogiltigt datum");return String(v)};
 const ser=v=>typeof v==="number"&&v>20000?new Date(Math.round((v-25569)*864e5)).toISOString().slice(0,10):String(v||"").slice(0,10);
 async function firstEmpty(sh){const j=await g("/values/"+rng(sh,"A2:B"));const v=j.values||[];for(let i=0;i<v.length;i++){const r=v[i]||[];if((r[0]===undefined||r[0]==="")&&(r[1]===undefined||r[1]===""))return i+2}return v.length+2}
-const KIND={exp:["Utgifter","D","G"],bill:["Räkningar","E","H"],inc:["Inkomster","D"]};
+const KIND={exp:["Utgifter","D","G"],bill:["Räkningar","E","H"],inc:["Inkomster","D","E"]};
 const SHEETAPI={
   async getData(){
-    const q=["Inställningar!B1","Inställningar!A5:C14","Utgifter!A2:G","Räkningar!A2:H","Inkomster!A2:D"].map(a=>"ranges="+encodeURIComponent(a.replace(/^([^!]+)!/,"'$1'!"))).join("&");
+    const q=["Inställningar!B1","Inställningar!A5:C14","Utgifter!A2:G","Räkningar!A2:H","Inkomster!A2:E"].map(a=>"ranges="+encodeURIComponent(a.replace(/^([^!]+)!/,"'$1'!"))).join("&");
     const j=await g("/values:batchGet?"+q+"&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER");
     const V=j.valueRanges.map(x=>x.values||[]);
     const row=(r,i)=>({id:i+2,r:r||[]});
@@ -72,11 +72,11 @@ const SHEETAPI={
       cats:V[1].filter(r=>r&&String(r[0]||"").trim()).map(r=>({name:String(r[0]),icon:String(r[1]||"•"),budget:Number(r[2])||0})),
       expenses:V[2].map(row).filter(x=>has(x)&&x.r[0]!==undefined&&x.r[0]!=="").map(x=>({id:x.id,date:ser(x.r[0]),name:String(x.r[1]||""),amount:Number(x.r[2])||0,cat:String(x.r[3]||""),rec:String(x.r[6]||"")==="Ja"})),
       bills:V[3].map(row).filter(x=>has(x)&&x.r[2]!==undefined&&x.r[2]!=="").map(x=>({id:x.id,name:String(x.r[0]||""),amount:Number(x.r[1])||0,due:ser(x.r[2]),paid:String(x.r[3])==="Ja"?"Ja":"Nej",cat:String(x.r[4]||""),rec:String(x.r[7]||"")==="Ja"})),
-      income:V[4].map(row).filter(has).map(x=>({id:x.id,name:String(x.r[0]||""),amount:Number(x.r[1])||0,month:x.r[2],type:String(x.r[3]||"Faktisk")}))};
+      income:V[4].map(row).filter(has).map(x=>({id:x.id,name:String(x.r[0]||""),amount:Number(x.r[1])||0,month:x.r[2],type:String(x.r[3]||"Faktisk"),rec:String(x.r[4]||"")==="Ja"}))};
   },
   async saveExpense(o){const r=o.id?Number(o.id):await firstEmpty("Utgifter");if(r<2)throw new Error("Ogiltig rad");await put("Utgifter",`A${r}:D${r}`,[[dt(o.date),clean(o.name),nm(o.amount),clean(o.cat)]]);await put("Utgifter",`G${r}:G${r}`,[[o.rec?"Ja":""]])},
   async saveBill(o){const r=o.id?Number(o.id):await firstEmpty("Räkningar");if(r<2)throw new Error("Ogiltig rad");await put("Räkningar",`A${r}:E${r}`,[[clean(o.name),nm(o.amount),dt(o.due),o.paid?"Ja":"Nej",clean(o.cat)]]);await put("Räkningar",`H${r}:H${r}`,[[o.rec?"Ja":""]])},
-  async saveIncome(o){const r=o.id?Number(o.id):await firstEmpty("Inkomster");if(r<2)throw new Error("Ogiltig rad");const p=String(o.month).split("-").map(Number);if(p.length!==2||p.some(isNaN))throw new Error("Ogiltig månad");await put("Inkomster",`A${r}:D${r}`,[[clean(o.name),nm(o.amount),p[0]*100+p[1],o.type==="Budget"?"Budget":"Faktisk"]])},
+  async saveIncome(o){const r=o.id?Number(o.id):await firstEmpty("Inkomster");if(r<2)throw new Error("Ogiltig rad");const p=String(o.month).split("-").map(Number);if(p.length!==2||p.some(isNaN))throw new Error("Ogiltig månad");await put("Inkomster",`A${r}:D${r}`,[[clean(o.name),nm(o.amount),p[0]*100+p[1],o.type==="Budget"?"Budget":"Faktisk"]]);await put("Inkomster",`E${r}:E${r}`,[[o.rec?"Ja":""]])},
   async markPaid(id){const r=Number(id);if(r<2)throw new Error("Ogiltig rad");await put("Räkningar",`D${r}:D${r}`,[["Ja"]])},
   async deleteRow(kind,id){const k=KIND[kind],r=Number(id);if(!k||r<2)throw new Error("Ogiltig rad");await g("/values/"+rng(k[0],`A${r}:${k[1]}${r}`)+":clear",{method:"POST",body:"{}"});if(k[2])await g("/values/"+rng(k[0],`${k[2]}${r}:${k[2]}${r}`)+":clear",{method:"POST",body:"{}"})},
   async deleteRows(kind,ids){const k=KIND[kind];const rs=ids.map(Number).filter(r=>r>=2);if(!k||!rs.length)throw new Error("Ogiltig rad");
@@ -100,6 +100,7 @@ function project(o){
   const lim=addMonths(today,HORIZON).slice(0,7);let n=0;
   latestBySeries(o.expenses,x=>x.date).forEach(x=>{if(!x.rec)return;for(let i=1;i<=HORIZON;i++){const ds=addMonths(x.date,i);if(ds.slice(0,7)>lim)break;o.expenses.push({...x,id:"v"+(n++),date:ds,virt:true,src:x.id})}});
   latestBySeries(o.bills,x=>x.due).forEach(x=>{if(!x.rec)return;for(let i=1;i<=HORIZON;i++){const ds=addMonths(x.due,i);if(ds.slice(0,7)>lim)break;o.bills.push({...x,id:"v"+(n++),due:ds,month:pkP(ds,o.payday),paid:false,virt:true,src:x.id})}});
+  latestBySeries(o.income.filter(x=>/^\d{4}-\d{2}$/.test(x.month)),x=>x.month+"-01").forEach(x=>{if(!x.rec)return;for(let i=1;i<=HORIZON;i++){const m=addMonths(x.month+"-01",i).slice(0,7);if(m>lim)break;o.income.push({...x,id:"v"+(n++),month:m,virt:true,src:x.id})}});
   return o;
 }
 /*
@@ -119,10 +120,12 @@ async function rollover(r){
   try{
     const pd=Number(r.payday)||26,pkr=ds=>pkP(ds,pd),cur=pkr(today);
     const ex=dueCopies(r.expenses,x=>x.date,pkr,cur),bi=dueCopies(r.bills,x=>x.due,pkr,cur);
-    if(!ex.length&&!bi.length)return false;
+    const inc=dueCopies(r.income.map(x=>({...x,month:ymStr(x.month),cat:x.type})).filter(x=>/^\d{4}-\d{2}$/.test(x.month)),x=>x.month+"-01",ds=>ds.slice(0,7),cur);
+    if(!ex.length&&!bi.length&&!inc.length)return false;
     if(ex.length){let row=await firstEmpty("Utgifter");for(const{x,ds}of ex){await SHEETAPI.saveExpense({id:row++,date:ds,name:x.name,amount:x.amount,cat:x.cat,rec:true})}}
     if(bi.length){let row=await firstEmpty("Räkningar");for(const{x,ds}of bi){await SHEETAPI.saveBill({id:row++,due:ds,name:x.name,amount:x.amount,cat:x.cat,paid:false,rec:true})}}
-    toast(`Lade in ${ex.length+bi.length} återkommande ${ex.length+bi.length===1?"post":"poster"} för den nya månaden`);
+    if(inc.length){let row=await firstEmpty("Inkomster");for(const{x,ds}of inc){await SHEETAPI.saveIncome({id:row++,month:ds.slice(0,7),name:x.name,amount:x.amount,type:x.type,rec:true})}}
+    toast(`Lade in ${ex.length+bi.length+inc.length} återkommande ${ex.length+bi.length+inc.length===1?"post":"poster"} för den nya månaden`);
     return true;
   }finally{rolling=false}
 }
@@ -184,7 +187,7 @@ const catIcon=n=>(D().cats.find(c=>c.name===n)||{}).icon||"•";
 function mstat(k,noCarry){
   const d=D();
   const incBud=sum(d.income.filter(i=>i.type==="Budget"&&(i.month===k||i.month==="Alla")).map(i=>i.amount));
-  const incAct=sum(d.income.filter(i=>i.type==="Faktisk"&&i.month===k).map(i=>i.amount));
+  const incAct=sum(d.income.filter(i=>i.type==="Faktisk"&&i.month===k).map(i=>i.amount)),vinc=sum(d.income.filter(i=>i.virt&&i.type==="Faktisk"&&i.month===k).map(i=>i.amount));
   const ex=d.expenses.filter(e=>pk(e.date)===k), pb=d.bills.filter(b=>b.month===k&&b.paid), ub=d.bills.filter(b=>b.month===k&&!b.paid);
   const vspent=sum(ex.filter(e=>e.virt).map(e=>e.amount)), vunpaid=sum(ub.filter(b=>b.virt).map(b=>b.amount));
   const rows=d.cats.map(c=>({name:c.name,icon:c.icon,
@@ -198,7 +201,7 @@ function mstat(k,noCarry){
   const kvar=incAct-spent-unpaid+carry;
   let status="ok";
   if(!spent&&!incAct&&!unpaid)status="none";else if(budSpend>0&&spent+unpaid>budSpend)status="over";else if(budSpend>0&&spent+unpaid>=.9*budSpend)status="near";else if(kvar<0)status="minus";
-  return{k,incBud,incAct,rows,spent,unpaid,vspent,vunpaid,budSpend,saving,carry,kvar,status,ex,uncat:spent-sum(rows.map(r=>r.act))};
+  return{k,incBud,incAct,vinc,rows,spent,unpaid,vspent,vunpaid,budSpend,saving,carry,kvar,status,ex,uncat:spent-sum(rows.map(r=>r.act))};
 }
 const yearStats=y=>Array.from({length:12},(_,i)=>mstat(key(y,i)));
 const SL={ok:"Inom budget",near:"Nära gränsen",over:"Över budget",minus:"Minus",none:"Ingen data"};
@@ -304,7 +307,7 @@ function render(){
   $("#selY").innerHTML=[...ys].sort().map(y=>`<option ${y===S.year?"selected":""}>${y}</option>`).join("");
   $("#selM").innerHTML=MN.map((m,i)=>`<option value="${i}" ${i===S.mi?"selected":""}>${m}</option>`).join("");
   // kort
-  const yInc=sum(Y.map(m=>m.incAct)),ySp=sum(Y.map(m=>m.spent-m.vspent)),yUn=sum(Y.map(m=>m.unpaid-m.vunpaid)),ySav=sum(Y.map(m=>m.saving)),yBud=sum(Y.map(m=>m.budSpend));
+  const yInc=sum(Y.map(m=>m.incAct-m.vinc)),ySp=sum(Y.map(m=>m.spent-m.vspent)),yUn=sum(Y.map(m=>m.unpaid-m.vunpaid)),ySav=sum(Y.map(m=>m.saving)),yBud=sum(Y.map(m=>m.budSpend));
   const maxM=Y.reduce((a,m,i)=>m.spent>Y[a].spent?i:a,0);
   $("#cards").innerHTML=`
    <div class="kc b"><div class="t">Kvar att disponera<span class="chipi">◔</span></div><div class="big">${kr(yInc-ySp-yUn)}</div><div class="f"><div>Inkomst i år<b>${kr(yInc)}</b></div><div>Obetalt<b>${kr(yUn)}</b></div></div></div>
@@ -354,7 +357,7 @@ function render(){
   $("#tbl").innerHTML=`<thead><tr><th>Månad</th><th class="hm">Budg. inkomst</th><th>Fakt. inkomst</th><th class="hm">Budg. utgifter</th><th>Fakt. utgifter</th><th class="hm">Sparande</th><th>Kvar</th><th></th></tr></thead><tbody>${Y.map((m,i)=>`<tr class="m ${i===S.mi?"sel":""}" data-m="${i}"><td><b>${MN[i]}</b></td><td class="hm">${m.incBud?kr(m.incBud):"–"}</td><td>${m.incAct?kr(m.incAct):"–"}</td><td class="hm">${m.budSpend?kr(m.budSpend):"–"}</td><td>${m.spent?kr(m.spent):"–"}</td><td class="hm">${m.saving?kr(m.saving):"–"}</td><td class="${m.kvar<0?"neg":""}">${m.status==="none"?"–":kr(m.kvar)}</td><td title="${SL[m.status]}"><span class="dot ${m.status}"></span></td></tr>`).join("")}</tbody><tfoot><tr><td>Totalt</td><td class="hm">${kr(sum(Y.map(m=>m.incBud)))}</td><td>${kr(yInc)}</td><td class="hm">${kr(yBud)}</td><td>${kr(ySp)}</td><td class="hm">${kr(ySav)}</td><td>${kr(yInc-ySp-yUn)}</td><td></td></tr></tfoot>`;
   // inkomster i månaden
   const incs=d.income.filter(i=>i.month===k||i.month==="Alla");
-  $("#goals").innerHTML=incs.length?incs.map(i=>`<div class="row" data-i="${i.id}" style="cursor:pointer"><div class="ico" style="background:rgba(56,189,248,.16)">💰</div><div class="tx"><b>${esc(i.name)}</b><span>${i.type}</span></div><div class="am pos">+${kr(i.amount)}</div></div>`).join("")+`<div class="note">Sparprocent i år: ${yInc?Math.round(ySav/yInc*100):0} %</div>`:`<div class="empty">Ingen inkomst i ${MN[S.mi].toLowerCase()}.</div>`;
+  $("#goals").innerHTML=incs.length?incs.map(i=>`<div class="row" data-i="${i.id}" style="cursor:pointer"><div class="ico" style="background:rgba(56,189,248,.16)">💰</div><div class="tx"><b>${esc(i.name)}</b><span>${i.type}${i.virt?" · ↻ planerad":i.rec?" · ↻ varje månad":""}</span></div><div class="am pos">+${kr(i.amount)}</div></div>`).join("")+`<div class="note">Sparprocent i år: ${yInc?Math.round(ySav/yInc*100):0} %</div>`:`<div class="empty">Ingen inkomst i ${MN[S.mi].toLowerCase()}.</div>`;
   save();
 }
 
@@ -365,12 +368,12 @@ $("#theme").onclick=()=>{S.theme=S.theme==="dark"?"light":"dark";render()};
 $("#seg").onclick=e=>{const b=e.target.closest("button");if(!b)return;S.view=b.dataset.v;render()};
 $("#addExp").onclick=()=>openForm("exp");$("#fab").onclick=()=>openForm("exp");
 document.addEventListener("click",e=>{
-  const t=e.target.closest("[data-q],[data-pay],[data-e],[data-b],[data-i],tr.m");if(!t)return;
+  const t=e.target.closest("[data-q],[data-pay],[data-e],[data-b],.row[data-i],tr.m");if(!t)return;
   if(t.dataset.pay!==undefined){e.stopPropagation();api("markPaid",[+t.dataset.pay],"Räkningen är markerad som betald");return}
   const real=(list,id)=>{const x=list.find(y=>String(y.id)===String(id));return x&&x.virt?list.find(y=>y.id===x.src):x};
   if(t.dataset.e!==undefined){const x=real(D().expenses,t.dataset.e);if(String(t.dataset.e)[0]==="v")toast("Planerad kopia. Ändringar här gäller kommande månader.");openForm("exp",x);return}
   if(t.dataset.b!==undefined){const x=real(D().bills,t.dataset.b);if(String(t.dataset.b)[0]==="v")toast("Planerad kopia. Ändringar här gäller kommande månader.");openForm("bill",x);return}
-  if(t.dataset.i!==undefined){openForm("inc",D().income.find(x=>x.id==t.dataset.i));return}
+  if(t.dataset.i!==undefined){const x=real(D().income,t.dataset.i);if(String(t.dataset.i)[0]==="v")toast("Planerad kopia. Ändringar här gäller kommande månader.");openForm("inc",x);return}
   if(t.matches("tr.m")){S.mi=+t.dataset.m;render();window.scrollTo({top:0,behavior:"smooth"});return}
   const q=t.dataset.q;
   if(q==="exp"||q==="bill"||q==="inc")openForm(q);
@@ -391,7 +394,7 @@ function openForm(kind,it){
   const v=(x,def="")=>esc(it&&it[x]!==undefined?it[x]:def);
   const T={exp:["utgift",`<label>Vad</label><input name="name" required value="${v("name")}"><label>Belopp (kr)</label><input name="amount" type="number" min="0" step="any" inputmode="decimal" required value="${v("amount")}"><label>Datum</label><input name="date" type="date" value="${v("date",today)}" required><label>Kategori</label><select name="cat">${cats}</select><label class="chkl"><input type="checkbox" name="rec" ${it&&it.rec?"checked":""}> Återkommande varje månad</label>`],
    bill:["räkning",`<label>Räkning</label><input name="name" required value="${v("name")}"><label>Belopp (kr)</label><input name="amount" type="number" min="0" step="any" inputmode="decimal" required value="${v("amount")}"><label>Förfaller</label><input name="due" type="date" value="${v("due",today)}" required><label>Kategori</label><select name="cat">${cats}</select><label>Betald</label><select name="paid"><option value="Nej" ${it&&it.paid?"":"selected"}>Nej</option><option value="Ja" ${it&&it.paid?"selected":""}>Ja</option></select><label class="chkl"><input type="checkbox" name="rec" ${it&&it.rec?"checked":""}> Återkommande varje månad</label>`],
-   inc:["inkomst",`<label>Namn</label><input name="name" required value="${v("name")}"><label>Belopp (kr)</label><input name="amount" type="number" min="0" step="any" inputmode="decimal" required value="${v("amount")}"><label>Månad</label><select name="month">${months}</select><label>Typ</label><select name="type"><option ${it&&it.type==="Faktisk"?"selected":""}>Faktisk</option><option ${it&&it.type==="Budget"?"selected":""}>Budget</option></select>`]}[kind];
+   inc:["inkomst",`<label>Namn</label><input name="name" required value="${v("name")}"><label>Belopp (kr)</label><input name="amount" type="number" min="0" step="any" inputmode="decimal" required value="${v("amount")}"><label>Månad</label><select name="month">${months}</select><label>Typ</label><select name="type"><option ${it&&it.type==="Faktisk"?"selected":""}>Faktisk</option><option ${it&&it.type==="Budget"?"selected":""}>Budget</option></select><label class="chkl"><input type="checkbox" name="rec" ${it&&it.rec?"checked":""}> Återkommande varje månad</label>`]}[kind];
   modal(`<form id="f"><h3>${edit?"Ändra":"Ny"} ${T[0]}</h3>${T[1]}<div class="acts">${edit?`<button type="button" class="btn soft" id="fd" style="margin-right:auto;color:var(--red)">Ta bort</button>`:""}<button type="button" class="btn soft" id="fc">Avbryt</button><button class="btn pri">Spara</button></div></form>`);
   $("#fc").onclick=closeModal;
   if(edit)$("#fd").onclick=()=>askDelete(kind,it);
@@ -403,8 +406,7 @@ function openForm(kind,it){
     closeModal();api({exp:"saveExpense",bill:"saveBill",inc:"saveIncome"}[kind],[o],note);};
 }
 function askDelete(kind,it){
-  if(kind==="inc"){if(!confirm("Ta bort raden?"))return;closeModal();api("deleteRow",[kind,it.id],"Borttaget");return}
-  const list=(kind==="exp"?D().expenses:D().bills).filter(x=>!x.virt&&sKey(x)===sKey(it)),dateOf=kind==="exp"?x=>x.date:x=>x.due;
+  const list=(kind==="exp"?D().expenses:kind==="bill"?D().bills:D().income).filter(x=>!x.virt&&sKey(x)===sKey(it)),dateOf=kind==="exp"?x=>x.date:kind==="bill"?x=>x.due:x=>x.month;
   if(list.length<2&&!it.rec){if(!confirm("Ta bort raden?"))return;closeModal();api("deleteRow",[kind,it.id],"Borttaget");return}
   const sorted=[...list].sort((a,b)=>dateOf(a).localeCompare(dateOf(b))),latest=sorted[sorted.length-1],isLatest=latest.id===it.id,prev=sorted.length>1?sorted[sorted.length-2]:null;
   modal(`<h3>Ta bort ${esc(it.name)}?</h3><p style="color:var(--mute);margin:0 0 14px">${esc(it.name)} finns i ${list.length} ${list.length===1?"månad":"månader"}${it.rec?" och kommer tillbaka varje månad":""}.</p>
