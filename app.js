@@ -407,7 +407,7 @@ function openSecurity(){
       await pinSet(f.a);closeModal();toast("PIN-kod sparad")}};
 }
 lockScreen();
-renderNav();render();cached();(async()=>{const c=CFG();if(c.client&&c.sheet){try{await requestToken('')}catch(e){}}load()})();
+renderNav();render();cached();load();
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(reg=>{reg.addEventListener("updatefound",()=>{const w=reg.installing;w&&w.addEventListener("statechange",()=>{if(w.state==="installed"&&navigator.serviceWorker.controller){toast("Ny version finns",()=>location.reload());const t=$("#tu");if(t)t.textContent="Uppdatera"}})})}).catch(()=>{}));
 
 /* prickar under kortraden (mobil) */
