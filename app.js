@@ -189,6 +189,7 @@ function mstat(k,noCarry){
   const incBud=sum(d.income.filter(i=>i.type==="Budget"&&(i.month===k||i.month==="Alla")).map(i=>i.amount));
   const incAct=sum(d.income.filter(i=>i.type==="Faktisk"&&i.month===k).map(i=>i.amount)),vinc=sum(d.income.filter(i=>i.virt&&i.type==="Faktisk"&&i.month===k).map(i=>i.amount));
   const ex=d.expenses.filter(e=>pk(e.date)===k), pb=d.bills.filter(b=>b.month===k&&b.paid), ub=d.bills.filter(b=>b.month===k&&!b.paid);
+  const coming=sum(ex.filter(e=>e.virt||e.date>today).map(e=>e.amount));
   const vspent=sum(ex.filter(e=>e.virt).map(e=>e.amount)), vunpaid=sum(ub.filter(b=>b.virt).map(b=>b.amount));
   const rows=d.cats.map(c=>({name:c.name,icon:c.icon,
     bud:sum(d.budget.filter(b=>b.cat===c.name&&(b.month===k||b.month==="Alla")).map(b=>b.amount)),
@@ -201,7 +202,7 @@ function mstat(k,noCarry){
   const kvar=incAct-spent-unpaid+carry;
   let status="ok";
   if(!spent&&!incAct&&!unpaid)status="none";else if(budSpend>0&&spent+unpaid>budSpend)status="over";else if(budSpend>0&&spent+unpaid>=.9*budSpend)status="near";else if(kvar<0)status="minus";
-  return{k,incBud,incAct,vinc,rows,spent,unpaid,vspent,vunpaid,budSpend,saving,carry,kvar,status,ex,uncat:spent-sum(rows.map(r=>r.act))};
+  return{k,incBud,incAct,vinc,rows,spent,coming,unpaid,vspent,vunpaid,budSpend,saving,carry,kvar,status,ex,uncat:spent-sum(rows.map(r=>r.act))};
 }
 const yearStats=y=>Array.from({length:12},(_,i)=>mstat(key(y,i)));
 const SL={ok:"Inom budget",near:"Nära gränsen",over:"Över budget",minus:"Minus",none:"Ingen data"};
@@ -307,21 +308,24 @@ function render(){
   $("#selY").innerHTML=[...ys].sort().map(y=>`<option ${y===S.year?"selected":""}>${y}</option>`).join("");
   $("#selM").innerHTML=MN.map((m,i)=>`<option value="${i}" ${i===S.mi?"selected":""}>${m}</option>`).join("");
   // kort
-  const yInc=sum(Y.map(m=>m.incAct-m.vinc)),ySp=sum(Y.map(m=>m.spent-m.vspent)),yUn=sum(Y.map(m=>m.unpaid-m.vunpaid)),ySav=sum(Y.map(m=>m.saving)),yBud=sum(Y.map(m=>m.budSpend));
+  const yInc=sum(Y.map(m=>m.incAct-m.vinc)),ySp=sum(Y.map(m=>m.spent-m.coming)),yUn=sum(Y.map(m=>m.unpaid-m.vunpaid)),ySav=sum(Y.map(m=>m.saving)),yBud=sum(Y.map(m=>m.budSpend));
   const maxM=Y.reduce((a,m,i)=>m.spent>Y[a].spent?i:a,0);
   $("#cards").innerHTML=`
-   <div class="kc b"><div class="t">Kvar att disponera i ${MN[S.mi].toLowerCase()}<span class="chipi">◔</span></div><div class="big">${kr(M.incAct-M.spent-M.unpaid)}</div><div class="f"><div>Inkomst i ${MS[S.mi]}<b>${kr(M.incAct)}</b></div><div>Utgifter + obetalt<b>${kr(M.spent+M.unpaid)}</b></div></div></div>
+   <div class="kc b"><div class="t">Kvar att disponera i ${MN[S.mi].toLowerCase()}<span class="chipi">◔</span></div><div class="big">${kr(M.incAct-M.spent-M.unpaid)}</div><div class="f"><div>Inkomst i ${MS[S.mi]}<b>${kr(M.incAct)}</b></div><div>Betalt<b>${kr(M.spent-M.coming)}</b></div><div>Kommande<b>${kr(M.coming+M.unpaid)}</b></div></div></div>
    <div class="kc k"><div class="t">Utgifter i år<span class="chipi">◑</span></div><div class="big">${kr(ySp)}</div><div class="f"><div>Budget i år<b>${kr(yBud)}</b></div><div>Dyraste månad<b>${ySp?MN[maxM]:"–"}</b></div></div></div>
    <div class="kc g"><div class="t">Sparat i år<span class="chipi">◕</span></div><div class="big">${kr(ySav)}</div><div class="f"><div>Sparprocent<b>${yInc?Math.round(ySav/yInc*100):0} %</b></div><div>Mål<b>${Math.round(d.savePct*100)} %</b></div></div></div>`;
   // påminnelser
   const unp=d.bills.filter(b=>!b.paid&&!b.virt).sort((a,b)=>a.due.localeCompare(b.due));
-  $("#rem").innerHTML=Array.from({length:4},(_,i)=>{const b=unp[i];if(!b)return`<div class="rt empty">–</div>`;const dd=b.due.split("-").map(Number);
-    return`<div class="rt ${b.due<today?"late":""}"><div class="d">${dd[2]}</div><div class="m">${MS[dd[1]-1]}</div><div class="n" title="${esc(b.name)}">${esc(b.name)}</div><div class="a">${kr(b.amount)}</div></div>`}).join("");
-  $("#remMore").textContent=unp.length>4?`+${unp.length-4} till`:"";
+  const due=[...d.bills.filter(b=>!b.paid&&(b.month===k||(!b.virt&&b.month<k))).map(b=>({id:b.id,name:b.name,amount:b.amount,date:b.due,a:"b"})),
+    ...M.ex.filter(e=>e.virt||e.date>today).map(e=>({id:e.id,name:e.name,amount:e.amount,date:e.date,a:"e"}))].sort((a,b)=>a.date.localeCompare(b.date)||a.name.localeCompare(b.name));
+  S.due=due;
+  $("#rem").innerHTML=Array.from({length:4},(_,i)=>{const b=due[i];if(!b)return`<div class="rt empty">–</div>`;const dd=b.date.split("-").map(Number);
+    return`<div class="rt ${b.date<today?"late":""}" data-${b.a}="${b.id}" style="cursor:pointer"><div class="d">${dd[2]}</div><div class="m">${MS[dd[1]-1]}</div><div class="n" title="${esc(b.name)}">${esc(b.name)}</div><div class="a">${kr(b.amount)}</div></div>`}).join("");
+  $("#remMore").innerHTML=due.length?`<a class="link" data-q="due">${due.length>4?`+${due.length-4} till · `:""}${kr(sum(due.map(x=>x.amount)))}</a>`:"";
   // utgifter i månaden (alla, klicka för att ändra)
   $("#txT").textContent="Utgifter i "+MN[S.mi].toLowerCase();
   const last=M.ex.map((e,i)=>({...e,i})).sort((a,b)=>b.date.localeCompare(a.date)||b.i-a.i);
-  $("#tx").innerHTML=last.length?last.map((e,i)=>{const dd=e.date.split("-").map(Number);return`<div class="row" data-e="${e.id}" style="cursor:pointer"><div class="ico" style="background:${CHIPS[i%6]}">${catIcon(e.cat)}</div><div class="tx"><b>${esc(e.name)}</b><span>${esc(e.cat)} · ${dd[2]} ${MS[dd[1]-1]}${e.virt?" · ↻ planerad":e.rec?" · ↻ varje månad":""}</span></div><div class="am neg">−${kr(e.amount)}</div><div class="trend dn">↘</div></div>`}).join(""):`<div class="empty">Inga utgifter i ${MN[S.mi].toLowerCase()}. Tryck på Ny utgift.</div>`;
+  $("#tx").innerHTML=last.length?last.map((e,i)=>{const dd=e.date.split("-").map(Number);return`<div class="row" data-e="${e.id}" style="cursor:pointer"><div class="ico" style="background:${CHIPS[i%6]}">${catIcon(e.cat)}</div><div class="tx"><b>${esc(e.name)}</b><span>${esc(e.cat)} · ${dd[2]} ${MS[dd[1]-1]}${e.virt||e.date>today?" · kommande":""}${e.rec?" · ↻":""}</span></div><div class="am neg">−${kr(e.amount)}</div><div class="trend dn">↘</div></div>`}).join(""):`<div class="empty">Inga utgifter i ${MN[S.mi].toLowerCase()}. Tryck på Ny utgift.</div>`;
   // donut
   const sorted=[...M.rows].filter(r=>r.act>0).sort((a,b)=>b.act-a.act),top=sorted.slice(0,5).map(r=>({n:r.name,v:r.act})),rest=M.spent-sum(top.map(t=>t.v));
   if(rest>0)top.push({n:"Övriga",v:rest});
@@ -380,6 +384,7 @@ document.addEventListener("click",e=>{
   if(q==="cat")openSettings();
   if(q==="ref")load(()=>toast("Uppdaterat"));
   if(q==="all")openBills();
+  if(q==="due")openDue();
   if(q==="sec")openSecurity();
   if(q==="rep")document.getElementById("sTbl").scrollIntoView({behavior:"smooth"});
 });
@@ -414,6 +419,11 @@ function askDelete(kind,it){
   $("#dc").onclick=closeModal;
   $("#da").onclick=()=>{closeModal();api("deleteRows",[kind,list.map(x=>x.id)],`${list.length} rader borttagna`)};
   $("#d1").onclick=()=>{closeModal();api("deleteOne",[kind,it.id,isLatest&&prev&&prev.rec?prev.id:null],"Borttaget")};
+}
+function openDue(){
+  const due=S.due||[];
+  modal(`<h3>Kommande betalningar · ${MN[S.mi]}</h3>${due.length?due.map(b=>{const dd=b.date.split("-").map(Number);return`<div class="row" data-${b.a}="${b.id}" style="cursor:pointer"><div class="ico" style="background:rgba(139,92,246,.2)">${b.date<today?"⚠️":"📅"}</div><div class="tx"><b>${esc(b.name)}</b><span style="${b.date<today?"color:var(--red)":""}">${dd[2]} ${MS[dd[1]-1]}${b.date<today?" · förfallen":""}${b.a==="b"?" · räkning":""}</span></div><div class="am neg">−${kr(b.amount)}</div></div>`}).join("")+`<div class="note">Totalt: <b style="color:var(--ink)">${kr(sum(due.map(x=>x.amount)))}</b>. Utgifter räknas som betalda när datumet har passerat.</div>`:`<div class="good">✓ Inget kvar att betala den här månaden.</div>`}<div class="acts"><button class="btn soft" id="dz">Stäng</button></div>`);
+  $("#dz").onclick=closeModal;
 }
 function openBills(){
   const bs=D().bills.filter(b=>!b.virt).sort((a,b)=>b.due.localeCompare(a.due));

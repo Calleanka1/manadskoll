@@ -246,3 +246,4 @@ html[data-theme="light"] .p{background:var(--panel)}
 .stale:disabled{opacity:.6}
 .mc label.chkl{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--ink);margin:16px 0 4px;cursor:pointer}
 .mc label.chkl input{width:20px;height:20px;min-height:0;margin:0;accent-color:var(--purple)}
+.kc .f div:nth-child(2):not(:last-child){text-align:center}
