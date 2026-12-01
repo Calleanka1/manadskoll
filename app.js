@@ -310,7 +310,7 @@ function render(){
   const yInc=sum(Y.map(m=>m.incAct-m.vinc)),ySp=sum(Y.map(m=>m.spent-m.vspent)),yUn=sum(Y.map(m=>m.unpaid-m.vunpaid)),ySav=sum(Y.map(m=>m.saving)),yBud=sum(Y.map(m=>m.budSpend));
   const maxM=Y.reduce((a,m,i)=>m.spent>Y[a].spent?i:a,0);
   $("#cards").innerHTML=`
-   <div class="kc b"><div class="t">Kvar att disponera<span class="chipi">◔</span></div><div class="big">${kr(yInc-ySp-yUn)}</div><div class="f"><div>Inkomst i år<b>${kr(yInc)}</b></div><div>Obetalt<b>${kr(yUn)}</b></div></div></div>
+   <div class="kc b"><div class="t">Kvar att disponera i ${MN[S.mi].toLowerCase()}<span class="chipi">◔</span></div><div class="big">${kr(M.incAct-M.spent-M.unpaid)}</div><div class="f"><div>Inkomst i ${MS[S.mi]}<b>${kr(M.incAct)}</b></div><div>Utgifter + obetalt<b>${kr(M.spent+M.unpaid)}</b></div></div></div>
    <div class="kc k"><div class="t">Utgifter i år<span class="chipi">◑</span></div><div class="big">${kr(ySp)}</div><div class="f"><div>Budget i år<b>${kr(yBud)}</b></div><div>Dyraste månad<b>${ySp?MN[maxM]:"–"}</b></div></div></div>
    <div class="kc g"><div class="t">Sparat i år<span class="chipi">◕</span></div><div class="big">${kr(ySav)}</div><div class="f"><div>Sparprocent<b>${yInc?Math.round(ySav/yInc*100):0} %</b></div><div>Mål<b>${Math.round(d.savePct*100)} %</b></div></div></div>`;
   // påminnelser
