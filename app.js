@@ -18,7 +18,8 @@ let S={data:{payday:26,savePct:.10,carry:false,cats:[],expenses:[],bills:[],inco
 try{const x=JSON.parse(localStorage.getItem(LS));if(x)Object.assign(S,{year:x.year||S.year,mi:x.mi??S.mi,theme:x.theme||S.theme,view:x.view||S.view})}catch(e){}
 const save=()=>{try{localStorage.setItem(LS,JSON.stringify({year:S.year,mi:S.mi,theme:S.theme,view:S.view}))}catch(e){}};
 const ymStr=v=>{const n=Number(v);return n>190000?Math.floor(n/100)+"-"+pad(n%100):"Alla"};
-function normalize(r){
+function normalize(r){return project(normalize0(r))}
+function normalize0(r){
   const cats=(r.cats||[]).map(c=>({name:c.name,icon:c.icon||"•",budget:Number(c.budget)||0}));
   return{payday:Number(r.payday)||26,savePct:.10,carry:false,cats,
     expenses:(r.expenses||[]).map(e=>({id:e.id,date:e.date,name:e.name,amount:Number(e.amount)||0,cat:e.cat,rec:!!e.rec})),
@@ -78,21 +79,37 @@ const SHEETAPI={
   async saveIncome(o){const r=o.id?Number(o.id):await firstEmpty("Inkomster");if(r<2)throw new Error("Ogiltig rad");const p=String(o.month).split("-").map(Number);if(p.length!==2||p.some(isNaN))throw new Error("Ogiltig månad");await put("Inkomster",`A${r}:D${r}`,[[clean(o.name),nm(o.amount),p[0]*100+p[1],o.type==="Budget"?"Budget":"Faktisk"]])},
   async markPaid(id){const r=Number(id);if(r<2)throw new Error("Ogiltig rad");await put("Räkningar",`D${r}:D${r}`,[["Ja"]])},
   async deleteRow(kind,id){const k=KIND[kind],r=Number(id);if(!k||r<2)throw new Error("Ogiltig rad");await g("/values/"+rng(k[0],`A${r}:${k[1]}${r}`)+":clear",{method:"POST",body:"{}"});if(k[2])await g("/values/"+rng(k[0],`${k[2]}${r}:${k[2]}${r}`)+":clear",{method:"POST",body:"{}"})},
+  async deleteRows(kind,ids){const k=KIND[kind];const rs=ids.map(Number).filter(r=>r>=2);if(!k||!rs.length)throw new Error("Ogiltig rad");
+    const ranges=[];rs.forEach(r=>{ranges.push("'"+k[0]+"'!A"+r+":"+k[1]+r);if(k[2])ranges.push("'"+k[0]+"'!"+k[2]+r+":"+k[2]+r)});
+    await g("/values:batchClear",{method:"POST",body:JSON.stringify({ranges})})},
+  async stopRec(kind,id){const k=KIND[kind],r=Number(id);if(!k||!k[2]||r<2)throw new Error("Ogiltig rad");await put(k[0],`${k[2]}${r}:${k[2]}${r}`,[[""]])},
+  async deleteOne(kind,id,stopId){await SHEETAPI.deleteRow(kind,id);if(stopId)await SHEETAPI.stopRec(kind,stopId)},
   async saveSettings(o){const pd=Math.min(31,Math.max(1,Number(o.payday)||26));await put("Inställningar","B1:B1",[[pd]]);
     const rows=[];for(let i=0;i<10;i++){const c=(o.cats||[])[i];rows.push(c?[clean(c.name).slice(0,60),clean(c.icon||"•").slice(0,8),Number(c.budget)||0]:["","",""])}
     await put("Inställningar","A5:C14",rows)}
 };
 const call=(fn,args)=>SHEETAPI[fn](...(args||[]));
 
-/* ---------- återkommande utgifter och räkningar ----------
+/* ---------- återkommande utgifter och räkningar ---------- */
+const sKey=x=>(x.name+"|"+x.cat).toLowerCase();
+function latestBySeries(list,dateOf){const latest={};list.forEach(x=>{if(x.virt)return;const k=sKey(x),o=latest[k];if(!o||dateOf(x)>dateOf(o)||(dateOf(x)===dateOf(o)&&x.id>o.id))latest[k]=x});return Object.values(latest)}
+/* Planerade (ej sparade) kopior visas i varje kommande månad. De blir riktiga
+   rader i kalkylarket när månaden börjar (rollover nedan). */
+const HORIZON=24;
+function project(o){
+  const lim=addMonths(today,HORIZON).slice(0,7);let n=0;
+  latestBySeries(o.expenses,x=>x.date).forEach(x=>{if(!x.rec)return;for(let i=1;i<=HORIZON;i++){const ds=addMonths(x.date,i);if(ds.slice(0,7)>lim)break;o.expenses.push({...x,id:"v"+(n++),date:ds,virt:true,src:x.id})}});
+  latestBySeries(o.bills,x=>x.due).forEach(x=>{if(!x.rec)return;for(let i=1;i<=HORIZON;i++){const ds=addMonths(x.due,i);if(ds.slice(0,7)>lim)break;o.bills.push({...x,id:"v"+(n++),due:ds,month:ds.slice(0,7),paid:false,virt:true,src:x.id})}});
+  return o;
+}
+/*
    Den senaste raden i en serie (samma namn och kategori) styr. Är den markerad
    som återkommande skapas en kopia för varje ny månad fram till innevarande
    period, samma dag i månaden. Avmarkera den senaste raden för att sluta. */
 const addMonths=(ds,n)=>{const[y,m,d]=ds.split("-").map(Number),t=new Date(y,m-1+n,1),last=new Date(t.getFullYear(),t.getMonth()+1,0).getDate();
   return t.getFullYear()+"-"+pad(t.getMonth()+1)+"-"+pad(Math.min(d,last))};
 function dueCopies(list,dateOf,keyOf,cur){
-  const latest={};list.forEach(x=>{const k=(x.name+"|"+x.cat).toLowerCase(),o=latest[k];if(!o||dateOf(x)>dateOf(o)||(dateOf(x)===dateOf(o)&&x.id>o.id))latest[k]=x});
-  const out=[];Object.values(latest).forEach(x=>{if(!x.rec)return;
+  const out=[];latestBySeries(list,dateOf).forEach(x=>{if(!x.rec)return;
     for(let n=1;n<=12;n++){const ds=addMonths(dateOf(x),n);if(keyOf(ds)>cur)break;out.push({x,ds})}});
   return out;
 }
@@ -100,8 +117,8 @@ let rolling=false;
 async function rollover(r){
   if(rolling)return false;rolling=true;
   try{
-    const cur=pk(today);
-    const ex=dueCopies(r.expenses,x=>x.date,pk,cur),bi=dueCopies(r.bills,x=>x.due,ds=>ds.slice(0,7),cur);
+    const pd=Number(r.payday)||26,pkr=ds=>pkP(ds,pd),cur=pkr(today);
+    const ex=dueCopies(r.expenses,x=>x.date,pkr,cur),bi=dueCopies(r.bills,x=>x.due,ds=>ds.slice(0,7),cur);
     if(!ex.length&&!bi.length)return false;
     if(ex.length){let row=await firstEmpty("Utgifter");for(const{x,ds}of ex){await SHEETAPI.saveExpense({id:row++,date:ds,name:x.name,amount:x.amount,cat:x.cat,rec:true})}}
     if(bi.length){let row=await firstEmpty("Räkningar");for(const{x,ds}of bi){await SHEETAPI.saveBill({id:row++,due:ds,name:x.name,amount:x.amount,cat:x.cat,paid:false,rec:true})}}
@@ -157,7 +174,8 @@ function openConnect(first){
 }
 const D=()=>S.data, key=(y,i)=>y+"-"+pad(i+1);
 const curKey=()=>key(S.year,S.mi);
-const pk=ds=>{const [y,m,d]=ds.split("-").map(Number);let mm=m,yy=y;if(D().payday>1&&d>=D().payday){mm++;if(mm>12){mm=1;yy++}}return yy+"-"+pad(mm)};
+const pkP=(ds,pd)=>{const [y,m,d]=ds.split("-").map(Number);let mm=m,yy=y;if(pd>1&&d>=pd){mm++;if(mm>12){mm=1;yy++}}return yy+"-"+pad(mm)};
+const pk=ds=>pkP(ds,D().payday);
 const prevKey=k=>{let [y,m]=k.split("-").map(Number);m--;if(m<1){m=12;y--}return y+"-"+pad(m)};
 const today=(()=>{const t=new Date();return t.getFullYear()+"-"+pad(t.getMonth()+1)+"-"+pad(t.getDate())})();
 const catIcon=n=>(D().cats.find(c=>c.name===n)||{}).icon||"•";
@@ -167,6 +185,7 @@ function mstat(k,noCarry){
   const incBud=sum(d.income.filter(i=>i.type==="Budget"&&(i.month===k||i.month==="Alla")).map(i=>i.amount));
   const incAct=sum(d.income.filter(i=>i.type==="Faktisk"&&i.month===k).map(i=>i.amount));
   const ex=d.expenses.filter(e=>pk(e.date)===k), pb=d.bills.filter(b=>b.month===k&&b.paid), ub=d.bills.filter(b=>b.month===k&&!b.paid);
+  const vspent=sum(ex.filter(e=>e.virt).map(e=>e.amount)), vunpaid=sum(ub.filter(b=>b.virt).map(b=>b.amount));
   const rows=d.cats.map(c=>({name:c.name,icon:c.icon,
     bud:sum(d.budget.filter(b=>b.cat===c.name&&(b.month===k||b.month==="Alla")).map(b=>b.amount)),
     act:sum(ex.filter(e=>e.cat===c.name).map(e=>e.amount))+sum(pb.filter(b=>b.cat===c.name).map(b=>b.amount))}));
@@ -178,7 +197,7 @@ function mstat(k,noCarry){
   const kvar=incAct-spent-unpaid+carry;
   let status="ok";
   if(!spent&&!incAct&&!unpaid)status="none";else if(budSpend>0&&spent+unpaid>budSpend)status="over";else if(budSpend>0&&spent+unpaid>=.9*budSpend)status="near";else if(kvar<0)status="minus";
-  return{k,incBud,incAct,rows,spent,unpaid,budSpend,saving,carry,kvar,status,ex,uncat:spent-sum(rows.map(r=>r.act))};
+  return{k,incBud,incAct,rows,spent,unpaid,vspent,vunpaid,budSpend,saving,carry,kvar,status,ex,uncat:spent-sum(rows.map(r=>r.act))};
 }
 const yearStats=y=>Array.from({length:12},(_,i)=>mstat(key(y,i)));
 const SL={ok:"Inom budget",near:"Nära gränsen",over:"Över budget",minus:"Minus",none:"Ingen data"};
@@ -284,27 +303,27 @@ function render(){
   $("#selY").innerHTML=[...ys].sort().map(y=>`<option ${y===S.year?"selected":""}>${y}</option>`).join("");
   $("#selM").innerHTML=MN.map((m,i)=>`<option value="${i}" ${i===S.mi?"selected":""}>${m}</option>`).join("");
   // kort
-  const yInc=sum(Y.map(m=>m.incAct)),ySp=sum(Y.map(m=>m.spent)),yUn=sum(Y.map(m=>m.unpaid)),ySav=sum(Y.map(m=>m.saving)),yBud=sum(Y.map(m=>m.budSpend));
+  const yInc=sum(Y.map(m=>m.incAct)),ySp=sum(Y.map(m=>m.spent-m.vspent)),yUn=sum(Y.map(m=>m.unpaid-m.vunpaid)),ySav=sum(Y.map(m=>m.saving)),yBud=sum(Y.map(m=>m.budSpend));
   const maxM=Y.reduce((a,m,i)=>m.spent>Y[a].spent?i:a,0);
   $("#cards").innerHTML=`
    <div class="kc b"><div class="t">Kvar att disponera<span class="chipi">◔</span></div><div class="big">${kr(yInc-ySp-yUn)}</div><div class="f"><div>Inkomst i år<b>${kr(yInc)}</b></div><div>Obetalt<b>${kr(yUn)}</b></div></div></div>
    <div class="kc k"><div class="t">Utgifter i år<span class="chipi">◑</span></div><div class="big">${kr(ySp)}</div><div class="f"><div>Budget i år<b>${kr(yBud)}</b></div><div>Dyraste månad<b>${ySp?MN[maxM]:"–"}</b></div></div></div>
    <div class="kc g"><div class="t">Sparat i år<span class="chipi">◕</span></div><div class="big">${kr(ySav)}</div><div class="f"><div>Sparprocent<b>${yInc?Math.round(ySav/yInc*100):0} %</b></div><div>Mål<b>${Math.round(d.savePct*100)} %</b></div></div></div>`;
   // påminnelser
-  const unp=d.bills.filter(b=>!b.paid).sort((a,b)=>a.due.localeCompare(b.due));
+  const unp=d.bills.filter(b=>!b.paid&&!b.virt).sort((a,b)=>a.due.localeCompare(b.due));
   $("#rem").innerHTML=Array.from({length:4},(_,i)=>{const b=unp[i];if(!b)return`<div class="rt empty">–</div>`;const dd=b.due.split("-").map(Number);
     return`<div class="rt ${b.due<today?"late":""}"><div class="d">${dd[2]}</div><div class="m">${MS[dd[1]-1]}</div><div class="n" title="${esc(b.name)}">${esc(b.name)}</div><div class="a">${kr(b.amount)}</div></div>`}).join("");
   $("#remMore").textContent=unp.length>4?`+${unp.length-4} till`:"";
   // utgifter i månaden (alla, klicka för att ändra)
   $("#txT").textContent="Utgifter i "+MN[S.mi].toLowerCase();
   const last=M.ex.map((e,i)=>({...e,i})).sort((a,b)=>b.date.localeCompare(a.date)||b.i-a.i);
-  $("#tx").innerHTML=last.length?last.map((e,i)=>{const dd=e.date.split("-").map(Number);return`<div class="row" data-e="${e.id}" style="cursor:pointer"><div class="ico" style="background:${CHIPS[i%6]}">${catIcon(e.cat)}</div><div class="tx"><b>${esc(e.name)}</b><span>${esc(e.cat)} · ${dd[2]} ${MS[dd[1]-1]}${e.rec?" · ↻ varje månad":""}</span></div><div class="am neg">−${kr(e.amount)}</div><div class="trend dn">↘</div></div>`}).join(""):`<div class="empty">Inga utgifter i ${MN[S.mi].toLowerCase()}. Tryck på Ny utgift.</div>`;
+  $("#tx").innerHTML=last.length?last.map((e,i)=>{const dd=e.date.split("-").map(Number);return`<div class="row" data-e="${e.id}" style="cursor:pointer"><div class="ico" style="background:${CHIPS[i%6]}">${catIcon(e.cat)}</div><div class="tx"><b>${esc(e.name)}</b><span>${esc(e.cat)} · ${dd[2]} ${MS[dd[1]-1]}${e.virt?" · ↻ planerad":e.rec?" · ↻ varje månad":""}</span></div><div class="am neg">−${kr(e.amount)}</div><div class="trend dn">↘</div></div>`}).join(""):`<div class="empty">Inga utgifter i ${MN[S.mi].toLowerCase()}. Tryck på Ny utgift.</div>`;
   // donut
   const sorted=[...M.rows].filter(r=>r.act>0).sort((a,b)=>b.act-a.act),top=sorted.slice(0,5).map(r=>({n:r.name,v:r.act})),rest=M.spent-sum(top.map(t=>t.v));
   if(rest>0)top.push({n:"Övriga",v:rest});
   if(M.spent>0)donut($("#donut"),top,M.spent,"Utgifter "+MS[S.mi]);else $("#donut").innerHTML=`<div class="empty">Inga utgifter i ${MN[S.mi].toLowerCase()}.</div>`;
   // obetalda
-  $("#unp").innerHTML=(unp.length?unp.slice(0,4).map((b,i)=>{const dd=b.due.split("-").map(Number);return`<div class="row" data-b="${b.id}" style="cursor:pointer"><div class="ico" style="background:${["#6D4AE0","#D1357A","#2E8B6B","#C98A12"][i]};color:#fff;font-weight:800">${esc(b.name[0]||"?").toUpperCase()}</div><div class="tx"><b>${esc(b.name)}</b><span style="${b.due<today?"color:var(--red)":""}">${dd[2]} ${MS[dd[1]-1]}${b.due<today?" · förfallen":""}${b.rec?" · ↻":""}</span></div><div class="am neg">−${kr(b.amount)}</div><button class="chk" data-pay="${b.id}" title="Markera som betald" aria-label="Markera som betald">${SVG.check}</button></div>`}).join(""):`<div class="good">✓ Alla räkningar är betalda.</div>`)
+  $("#unp").innerHTML=(unp.length?unp.slice(0,4).map((b,i)=>{const dd=b.due.split("-").map(Number);return`<div class="row" data-b="${b.id}" style="cursor:pointer"><div class="ico" style="background:${["#6D4AE0","#D1357A","#2E8B6B","#C98A12"][i]};color:#fff;font-weight:800">${esc(b.name[0]||"?").toUpperCase()}</div><div class="tx"><b>${esc(b.name)}</b><span style="${b.due<today?"color:var(--red)":""}">${dd[2]} ${MS[dd[1]-1]}${b.due<today?" · förfallen":""}${b.rec?" · ↻":""}</span></div><div class="am neg">−${kr(b.amount)}</div>${b.virt?"":`<button class="chk" data-pay="${b.id}" title="Markera som betald" aria-label="Markera som betald">${SVG.check}</button>`}</div>`}).join(""):`<div class="good">✓ Alla räkningar är betalda.</div>`)
    +`<div class="note">Obetalt i ${MN[S.mi].toLowerCase()}: <b style="color:var(--ink)">${kr(M.unpaid)}</b></div>`;
   // statistik
   const q=S.view==="q",lab=q?["Kv 1","Kv 2","Kv 3","Kv 4"]:MS.map(m=>m[0].toUpperCase()+m.slice(1));
@@ -347,8 +366,9 @@ $("#addExp").onclick=()=>openForm("exp");$("#fab").onclick=()=>openForm("exp");
 document.addEventListener("click",e=>{
   const t=e.target.closest("[data-q],[data-pay],[data-e],[data-b],[data-i],tr.m");if(!t)return;
   if(t.dataset.pay!==undefined){e.stopPropagation();api("markPaid",[+t.dataset.pay],"Räkningen är markerad som betald");return}
-  if(t.dataset.e!==undefined){openForm("exp",D().expenses.find(x=>x.id==t.dataset.e));return}
-  if(t.dataset.b!==undefined){openForm("bill",D().bills.find(x=>x.id==t.dataset.b));return}
+  const real=(list,id)=>{const x=list.find(y=>String(y.id)===String(id));return x&&x.virt?list.find(y=>y.id===x.src):x};
+  if(t.dataset.e!==undefined){const x=real(D().expenses,t.dataset.e);if(String(t.dataset.e)[0]==="v")toast("Planerad kopia. Ändringar här gäller kommande månader.");openForm("exp",x);return}
+  if(t.dataset.b!==undefined){const x=real(D().bills,t.dataset.b);if(String(t.dataset.b)[0]==="v")toast("Planerad kopia. Ändringar här gäller kommande månader.");openForm("bill",x);return}
   if(t.dataset.i!==undefined){openForm("inc",D().income.find(x=>x.id==t.dataset.i));return}
   if(t.matches("tr.m")){S.mi=+t.dataset.m;render();window.scrollTo({top:0,behavior:"smooth"});return}
   const q=t.dataset.q;
@@ -373,7 +393,7 @@ function openForm(kind,it){
    inc:["inkomst",`<label>Namn</label><input name="name" required value="${v("name")}"><label>Belopp (kr)</label><input name="amount" type="number" min="0" step="any" inputmode="decimal" required value="${v("amount")}"><label>Månad</label><select name="month">${months}</select><label>Typ</label><select name="type"><option ${it&&it.type==="Faktisk"?"selected":""}>Faktisk</option><option ${it&&it.type==="Budget"?"selected":""}>Budget</option></select>`]}[kind];
   modal(`<form id="f"><h3>${edit?"Ändra":"Ny"} ${T[0]}</h3>${T[1]}<div class="acts">${edit?`<button type="button" class="btn soft" id="fd" style="margin-right:auto;color:var(--red)">Ta bort</button>`:""}<button type="button" class="btn soft" id="fc">Avbryt</button><button class="btn pri">Spara</button></div></form>`);
   $("#fc").onclick=closeModal;
-  if(edit)$("#fd").onclick=()=>{if(!confirm("Ta bort raden?"))return;closeModal();api("deleteRow",[kind,it.id],"Borttaget")};
+  if(edit)$("#fd").onclick=()=>askDelete(kind,it);
   $("#f").onsubmit=e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target)),a=Number(f.amount);if(!f.name||!(a>=0))return;
     const o={id:it?it.id:null,name:f.name.trim(),amount:a,rec:f.rec==="on"};
     let note="Sparat";if(kind==="exp"){o.date=f.date;o.cat=f.cat;const k=pk(f.date);if(k!==curKey())note=`Sparat i löneperioden för ${MN[+k.slice(5)-1].toLowerCase()} ${k.slice(0,4)}`}
@@ -381,8 +401,19 @@ function openForm(kind,it){
     if(kind==="inc"){o.month=f.month;o.type=f.type}
     closeModal();api({exp:"saveExpense",bill:"saveBill",inc:"saveIncome"}[kind],[o],note);};
 }
+function askDelete(kind,it){
+  if(kind==="inc"){if(!confirm("Ta bort raden?"))return;closeModal();api("deleteRow",[kind,it.id],"Borttaget");return}
+  const list=(kind==="exp"?D().expenses:D().bills).filter(x=>!x.virt&&sKey(x)===sKey(it)),dateOf=kind==="exp"?x=>x.date:x=>x.due;
+  if(list.length<2&&!it.rec){if(!confirm("Ta bort raden?"))return;closeModal();api("deleteRow",[kind,it.id],"Borttaget");return}
+  const sorted=[...list].sort((a,b)=>dateOf(a).localeCompare(dateOf(b))),latest=sorted[sorted.length-1],isLatest=latest.id===it.id,prev=sorted.length>1?sorted[sorted.length-2]:null;
+  modal(`<h3>Ta bort ${esc(it.name)}?</h3><p style="color:var(--mute);margin:0 0 14px">${esc(it.name)} finns i ${list.length} ${list.length===1?"månad":"månader"}${it.rec?" och kommer tillbaka varje månad":""}.</p>
+  <div class="acts" style="flex-direction:column;align-items:stretch;gap:8px"><button class="btn pri" id="da" style="justify-content:center;background:var(--red)">Ta bort alla (${list.length} st) och sluta upprepa</button><button class="btn soft" id="d1" style="justify-content:center">Ta bort bara den här${isLatest&&it.rec?" och sluta upprepa":""}</button><button class="btn soft" id="dc" style="justify-content:center">Avbryt</button></div>`);
+  $("#dc").onclick=closeModal;
+  $("#da").onclick=()=>{closeModal();api("deleteRows",[kind,list.map(x=>x.id)],`${list.length} rader borttagna`)};
+  $("#d1").onclick=()=>{closeModal();api("deleteOne",[kind,it.id,isLatest&&prev&&prev.rec?prev.id:null],"Borttaget")};
+}
 function openBills(){
-  const bs=[...D().bills].sort((a,b)=>b.due.localeCompare(a.due));
+  const bs=D().bills.filter(b=>!b.virt).sort((a,b)=>b.due.localeCompare(a.due));
   modal(`<h3>Alla räkningar</h3>${bs.length?bs.map(b=>{const dd=b.due.split("-").map(Number);return`<div class="row" data-b="${b.id}" style="cursor:pointer"><div class="ico" style="background:rgba(139,92,246,.2)">${catIcon(b.cat)}</div><div class="tx"><b>${esc(b.name)}</b><span>${dd[2]} ${MS[dd[1]-1]} ${dd[0]} · ${b.paid?"betald":"obetald"}${b.rec?" · ↻ varje månad":""}</span></div><div class="am ${b.paid?"":"neg"}">${kr(b.amount)}</div></div>`}).join(""):`<div class="empty">Inga räkningar.</div>`}<div class="acts"><button class="btn soft" id="bc">Stäng</button><button class="btn pri" id="bn">＋ Ny räkning</button></div>`);
   $("#bc").onclick=closeModal;$("#bn").onclick=()=>openForm("bill");
 }
