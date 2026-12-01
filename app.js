@@ -404,7 +404,7 @@ const PIN=()=>{try{return JSON.parse(localStorage.getItem(PINK))}catch(e){return
 const b64=a=>btoa(String.fromCharCode(...new Uint8Array(a)));
 async function pinHash(pin,salt){const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(pin),"PBKDF2",false,["deriveBits"]);
   return b64(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:Uint8Array.from(atob(salt),c=>c.charCodeAt(0)),iterations:200000},k,256))}
-async function pinSet(pin){const salt=b64(crypto.getRandomValues(new Uint8Array(16)));localStorage.setItem(PINK,JSON.stringify({salt,hash:await pinHash(pin,salt),fails:0,until:0}))}
+async function pinSet(pin){const salt=b64(crypto.getRandomValues(new Uint8Array(16)));localStorage.setItem(PINK,JSON.stringify({salt,hash:await pinHash(pin,salt),len:pin.length,fails:0,until:0}))}
 function wipeLocal(){try{localStorage.removeItem(TOKK);localStorage.removeItem(CACHEK);localStorage.removeItem(PINK);localStorage.removeItem(CFGK)}catch(e){}}
 let lockedAt=0,hiddenAt=0;
 function lockScreen(){
@@ -414,9 +414,12 @@ function lockScreen(){
   document.body.appendChild(d);document.body.style.overflow="hidden";
   let v="";const dots=()=>{$("#lkd").innerHTML=[0,1,2,3,4,5].map(i=>`<i class="${i<v.length?"on":""}"></i>`).join("")};dots();
   const msg=t=>$("#lkh").textContent=t;
-  const try_=async()=>{const q=PIN();if(!q)return unlock();
+  /* final=false: tyst kontroll medan du fortfarande kan skriva fler siffror (räknas inte som fel) */
+  const try_=async(final=true)=>{const q=PIN();if(!q)return unlock();
     if(Date.now()<q.until){msg("Vänta "+Math.ceil((q.until-Date.now())/1000)+" s");v="";dots();return}
-    if(await pinHash(v,q.salt)===q.hash){q.fails=0;q.until=0;localStorage.setItem(PINK,JSON.stringify(q));unlock();return}
+    const tried=v;
+    if(await pinHash(tried,q.salt)===q.hash){q.fails=0;q.until=0;q.len=tried.length;localStorage.setItem(PINK,JSON.stringify(q));unlock();return}
+    if(!final||tried!==v)return;
     q.fails=(q.fails||0)+1;
     if(q.fails>=10){wipeLocal();unlock();location.reload();return}
     q.until=q.fails>=3?Date.now()+Math.min(300,5*2**(q.fails-3))*1000:0;localStorage.setItem(PINK,JSON.stringify(q));
@@ -424,7 +427,11 @@ function lockScreen(){
   const unlock=()=>{d.remove();document.body.style.overflow="";start()};
   d.onclick=e=>{const b=e.target.closest("button");if(!b)return;const k=b.dataset.k;
     if(k==="⌫")v=v.slice(0,-1);else if(v.length<6)v+=k;dots();
-    if(v.length>=4&&k!=="⌫"){clearTimeout(lockScreen.t);lockScreen.t=setTimeout(()=>{if(v.length>=4)try_()},v.length===6?0:450)}};
+    clearTimeout(lockScreen.t);if(k==="⌫"||v.length<4)return;
+    const L=(PIN()||{}).len;
+    if(L){if(v.length>=L)try_()}            // känd längd: kontrollera först när alla siffror är inmatade
+    else if(v.length===6)try_();            // okänd längd (äldre PIN): 6 siffror = slutgiltigt försök
+    else{try_(false);lockScreen.t=setTimeout(()=>{if(v.length>=4&&v.length<6)try_()},2500)}}; // 4–5 siffror: tyst koll, fel först efter 2,5 s paus
   return true;
 }
 document.addEventListener("visibilitychange",()=>{if(document.hidden){hiddenAt=Date.now()}else if(PIN()&&hiddenAt&&Date.now()-hiddenAt>LOCK_AFTER){lockScreen()}});
