@@ -494,7 +494,31 @@ function openSecurity(){
 }
 /* Start: med giltig token hämtas färsk data direkt. Utan token visas sparade
    uppgifter och en liten knapp. Google öppnas bara när du trycker. */
-function start(){const c=CFG();if(!c.client||!c.sheet||hasTok()||!S.loaded)load();else stale(true)}
+/* ---------- Nyheter ----------
+   Lägg till en ny post ÖVERST med nästa nummer när appen ändras.
+   Den visas en gång efter att PIN-koden är godkänd. */
+const NEWS=[
+ {n:2,d:"2026-12-01",t:"Nytt i Månadskoll",items:[
+  "Påminnelser visar nu alla kommande betalningar i månaden, även utgifter som hyra och lån. Tryck på summan för hela listan.",
+  "Kvar att disponera visar månaden uppdelad i Betalt och Kommande.",
+  "Utgifter räknas som betalda när datumet har passerat. Räkningar bockar du av själv.",
+  "Lön och andra inkomster kan vara återkommande.",
+  "Återkommande poster syns som planerade i alla kommande månader. Ta bort en post: välj bara den här eller alla.",
+  "December är lönen 26 dec–25 jan. Appen öppnar alltid på innevarande månad.",
+  "Inloggningen sparas i en timme och PIN-koden kontrolleras först när alla siffror är inmatade."]},
+ {n:1,d:"2026-12-01",t:"Nyheter",items:["Nu visas nyheter här när appen har uppdaterats."]}
+];
+const NEWSK="mk.news";
+function showNews(){
+  let seen=0;try{seen=+localStorage.getItem(NEWSK)||0}catch(e){}
+  const top=NEWS[0].n;if(seen>=top)return;
+  const list=seen?NEWS.filter(x=>x.n>seen):[NEWS[0]];
+  const open=()=>{if($("#modal").innerHTML||$("#lock")){setTimeout(open,1500);return}
+    modal(`<h3>✨ ${esc(list[0].t)}</h3>${list.map(x=>`<ul style="margin:0 0 10px;padding-left:20px;color:var(--ink);line-height:1.5">${x.items.map(i=>`<li style="margin-bottom:6px">${esc(i)}</li>`).join("")}</ul>`).join("")}<div class="note">${esc(list[0].d)}</div><div class="acts"><button class="btn pri" id="nok">Okej</button></div>`);
+    $("#nok").onclick=closeModal;try{localStorage.setItem(NEWSK,String(top))}catch(e){}};
+  setTimeout(open,700);
+}
+function start(){showNews();const c=CFG();if(!c.client||!c.sheet||hasTok()||!S.loaded)load();else stale(true)}
 loadTok();renderNav();render();cached();
 if(!lockScreen())start();
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(reg=>{reg.addEventListener("updatefound",()=>{const w=reg.installing;w&&w.addEventListener("statechange",()=>{if(w.state==="installed"&&navigator.serviceWorker.controller){toast("Ny version finns",()=>location.reload());const t=$("#tu");if(t)t.textContent="Uppdatera"}})})}).catch(()=>{}));
