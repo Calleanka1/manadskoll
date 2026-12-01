@@ -145,7 +145,7 @@ function showLogin(msg){
   $("#lc").onclick=()=>openConnect(false);
   $("#lg").onclick=async()=>{try{await requestToken("");closeModal();load()}catch(e){$("#lerr").textContent=e.message}};
 }
-function cached(){try{const r=JSON.parse(localStorage.getItem(CACHEK));if(r&&!S.loaded){S.data=normalize(r);S.loaded=true;if(firstLoad){firstLoad=false;const k=pk(today);S.year=+k.slice(0,4);S.mi=+k.slice(5)-1}render();return true}}catch(_){}return false}
+function cached(){try{const r=JSON.parse(localStorage.getItem(CACHEK));if(r&&!S.loaded){S.data=normalize(r);S.loaded=true;if(firstLoad){firstLoad=false;const k=today.slice(0,7);S.year=+k.slice(0,4);S.mi=+k.slice(5)-1}render();return true}}catch(_){}return false}
 async function load(cb){
   const c=CFG();if(!c.client||!c.sheet){cached();openConnect(true);return}
   try{
@@ -153,7 +153,7 @@ async function load(cb){
     try{if(await rollover(r))r=await call("getData")}catch(e){if(e.auth)throw e;console.warn("Återkommande:",e)}
     try{localStorage.setItem(CACHEK,JSON.stringify(r))}catch(e){}
     S.data=normalize(r);S.loaded=true;banner("");stale(false);
-    if(firstLoad){firstLoad=false;const k=pk(today);S.year=+k.slice(0,4);S.mi=+k.slice(5)-1}
+    if(firstLoad){firstLoad=false;const k=today.slice(0,7);S.year=+k.slice(0,4);S.mi=+k.slice(5)-1}
     render();cb&&cb();
   }catch(e){
     if(e.auth){cached();banner("");if(S.loaded)stale(true);else showLogin();return}
