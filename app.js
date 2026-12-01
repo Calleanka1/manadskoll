@@ -285,7 +285,7 @@ function render(){
     <div class="sm">${bud>0?`${Math.round(cur/bud*100)} % av budget (${kr(bud)})`:"Ingen budget angiven"} · mot förra månaden</div></div>`};
   $("#sum").innerHTML=tile("Inkomst",M.incAct,pm.incAct,M.incBud,"var(--sky)",true,"a",Y.map(m=>m.incAct))+tile("Utgifter",M.spent,pm.spent,M.budSpend,"var(--pink)",false,"b",Y.map(m=>m.spent));
   // snabbval
-  $("#quick").innerHTML=`<button class="qb" data-q="exp">${SVG.plus}Ny utgift</button><button class="qb" data-q="bill">${SVG.bill}Ny räkning</button><button class="qb" data-q="inc">${SVG.inc}Ny inkomst</button><button class="qb" data-q="cat">${SVG.table}Kategorier</button><button class="qb" data-q="ref">${SVG.reset}Uppdatera</button><button class="qb" data-q="all">${SVG.grid}Alla räkningar</button><button class="btn pri wide" style="grid-column:1/-1" data-q="rep">Öppna årsrapport ›</button>`;
+  $("#quick").innerHTML=`<button class="qb" data-q="exp">${SVG.plus}Ny utgift</button><button class="qb" data-q="bill">${SVG.bill}Ny räkning</button><button class="qb" data-q="inc">${SVG.inc}Ny inkomst</button><button class="qb" data-q="cat">${SVG.table}Kategorier</button><button class="qb" data-q="ref">${SVG.reset}Uppdatera</button><button class="qb" data-q="all">${SVG.grid}Alla räkningar</button><button class="qb" data-q="sec">${SVG.reset}Säkerhet</button><button class="btn pri wide" style="grid-column:1/-1" data-q="rep">Öppna årsrapport ›</button>`;
   // budget mot utfall
   const br=M.rows.filter(r=>r.bud>0||r.act>0).sort((a,b)=>b.act-a.act);
   $("#bars").innerHTML=br.length?br.map(r=>{const mx=Math.max(r.bud,r.act,1),cl=r.bud>0&&r.act>r.bud?"over":r.bud>0&&r.act>=.9*r.bud?"near":"";
@@ -321,6 +321,7 @@ document.addEventListener("click",e=>{
   if(q==="cat")openSettings();
   if(q==="ref")load(()=>toast("Uppdaterat"));
   if(q==="all")openBills();
+  if(q==="sec")openSecurity();
   if(q==="rep")document.getElementById("sTbl").scrollIntoView({behavior:"smooth"});
 });
 window.addEventListener("resize",(()=>{let t;return()=>{clearTimeout(t);t=setTimeout(render,120)}})());
@@ -361,5 +362,50 @@ function openSettings(){
     for(let i=0;i<10;i++){const n=(f["n"+i]||"").trim();if(n)cats.push({name:n,icon:(f["i"+i]||"").trim()||"•",budget:Number(f["b"+i])||0})}
     closeModal();api("saveSettings",[{payday:Number(f.payday)||26,cats}],"Inställningarna är sparade")};
 }
+
+/* ---------- PIN-lås ---------- */
+const PINK="mk.pin",LOCK_AFTER=30000;
+const PIN=()=>{try{return JSON.parse(localStorage.getItem(PINK))}catch(e){return null}};
+const b64=a=>btoa(String.fromCharCode(...new Uint8Array(a)));
+async function pinHash(pin,salt){const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(pin),"PBKDF2",false,["deriveBits"]);
+  return b64(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:Uint8Array.from(atob(salt),c=>c.charCodeAt(0)),iterations:200000},k,256))}
+async function pinSet(pin){const salt=b64(crypto.getRandomValues(new Uint8Array(16)));localStorage.setItem(PINK,JSON.stringify({salt,hash:await pinHash(pin,salt),fails:0,until:0}))}
+function wipeLocal(){try{localStorage.removeItem(CACHEK);localStorage.removeItem(PINK);localStorage.removeItem(CFGK)}catch(e){}}
+let lockedAt=0,hiddenAt=0;
+function lockScreen(){
+  const p=PIN();if(!p||$("#lock"))return;
+  const d=document.createElement("div");d.id="lock";
+  d.innerHTML=`<div class="lk"><div class="lkl">Månadskoll</div><div class="lkh" id="lkh">Ange PIN-kod</div><div class="dots" id="lkd"></div><div class="pad">${[1,2,3,4,5,6,7,8,9,"",0,"⌫"].map(k=>k===""?"<span></span>":`<button type="button" data-k="${k}">${k}</button>`).join("")}</div></div>`;
+  document.body.appendChild(d);document.body.style.overflow="hidden";
+  let v="";const dots=()=>{$("#lkd").innerHTML=[0,1,2,3,4,5].map(i=>`<i class="${i<v.length?"on":""}"></i>`).join("")};dots();
+  const msg=t=>$("#lkh").textContent=t;
+  const try_=async()=>{const q=PIN();if(!q)return unlock();
+    if(Date.now()<q.until){msg("Vänta "+Math.ceil((q.until-Date.now())/1000)+" s");v="";dots();return}
+    if(await pinHash(v,q.salt)===q.hash){q.fails=0;q.until=0;localStorage.setItem(PINK,JSON.stringify(q));unlock();return}
+    q.fails=(q.fails||0)+1;
+    if(q.fails>=10){wipeLocal();unlock();location.reload();return}
+    q.until=q.fails>=3?Date.now()+Math.min(300,5*2**(q.fails-3))*1000:0;localStorage.setItem(PINK,JSON.stringify(q));
+    msg(q.fails>=7?"Fel PIN. "+(10-q.fails)+" försök kvar innan data rensas":"Fel PIN-kod");v="";dots()};
+  const unlock=()=>{d.remove();document.body.style.overflow="";
+    const c=CFG();if(c.client&&c.sheet&&(!GS.token||Date.now()>GS.exp)){requestToken("").then(()=>{closeModal();load()}).catch(()=>{})}};
+  d.onclick=e=>{const b=e.target.closest("button");if(!b)return;const k=b.dataset.k;
+    if(k==="⌫")v=v.slice(0,-1);else if(v.length<6)v+=k;dots();
+    if(v.length>=4&&k!=="⌫"){clearTimeout(lockScreen.t);lockScreen.t=setTimeout(()=>{if(v.length>=4)try_()},v.length===6?0:450)}};
+}
+document.addEventListener("visibilitychange",()=>{if(document.hidden){hiddenAt=Date.now()}else if(PIN()&&hiddenAt&&Date.now()-hiddenAt>LOCK_AFTER){lockScreen()}});
+function openSecurity(){
+  const has=!!PIN();
+  modal(`<h3>Säkerhet</h3><p style="color:var(--mute);margin:0 0 14px">${has?"PIN-lås är på. Appen låses när du öppnar den och efter 30 sekunder i bakgrunden.":"Lägg till en PIN-kod så att ingen kan öppna appen om de får tag i din telefon."}</p><div class="acts" style="flex-wrap:wrap;gap:8px"><button class="btn pri" id="sp">${has?"Byt PIN-kod":"Ställ in PIN-kod"}</button>${has?'<button class="btn soft" id="sr">Ta bort PIN</button>':""}<button class="btn soft" id="sg">Google-koppling</button><button class="btn soft" id="sc">Stäng</button></div><div class="note">PIN-koden skyddar mot nyfikna blickar. Den ersätter inte skärmlåset på telefonen. Efter 10 felförsök rensas sparade uppgifter på enheten.</div>`);
+  $("#sc").onclick=closeModal;$("#sg").onclick=()=>openConnect(false);
+  if(has)$("#sr").onclick=()=>{localStorage.removeItem(PINK);closeModal();toast("PIN borttagen")};
+  $("#sp").onclick=()=>{
+    modal(`<form id="pf"><h3>${has?"Byt":"Ny"} PIN-kod</h3><label>4–6 siffror</label><input name="a" inputmode="numeric" pattern="\\d{4,6}" maxlength="6" required autocomplete="off" type="password"><label>Upprepa</label><input name="b" inputmode="numeric" pattern="\\d{4,6}" maxlength="6" required autocomplete="off" type="password"><div id="pe" class="note"></div><div class="acts"><button type="button" class="btn soft" id="pc">Avbryt</button><button class="btn pri">Spara</button></div></form>`);
+    $("#pc").onclick=openSecurity;
+    $("#pf").onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));
+      if(!/^\d{4,6}$/.test(f.a))return $("#pe").textContent="Använd 4–6 siffror";
+      if(f.a!==f.b)return $("#pe").textContent="PIN-koderna är olika";
+      await pinSet(f.a);closeModal();toast("PIN-kod sparad")}};
+}
+lockScreen();
 renderNav();render();cached();(async()=>{const c=CFG();if(c.client&&c.sheet){try{await requestToken('')}catch(e){}}load()})();
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(reg=>{reg.addEventListener("updatefound",()=>{const w=reg.installing;w&&w.addEventListener("statechange",()=>{if(w.state==="installed"&&navigator.serviceWorker.controller){toast("Ny version finns",()=>location.reload());const t=$("#tu");if(t)t.textContent="Uppdatera"}})})}).catch(()=>{}));

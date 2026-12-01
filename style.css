@@ -225,3 +225,14 @@ html[data-theme="light"] .p{background:var(--panel)}
   .tbl td{white-space:nowrap}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+#lock{position:fixed;inset:0;z-index:200;background:var(--bg,#080D1B);display:grid;place-items:center;padding:env(safe-area-inset-top) 20px env(safe-area-inset-bottom)}
+#lock .lk{width:min(320px,100%);text-align:center}
+#lock .lkl{font-size:22px;font-weight:700;margin-bottom:6px}
+#lock .lkh{color:var(--mute);min-height:22px;margin-bottom:18px;font-size:14px}
+#lock .dots{display:flex;gap:12px;justify-content:center;margin-bottom:26px;height:14px}
+#lock .dots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--mute)}
+#lock .dots i.on{background:var(--ink);border-color:var(--ink)}
+#lock .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+#lock .pad button{height:68px;width:68px;justify-self:center;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:inherit;font-size:24px;font-family:inherit;cursor:pointer}
+#lock .pad button:active{background:var(--line)}
