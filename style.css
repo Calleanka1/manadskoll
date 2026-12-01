@@ -163,9 +163,9 @@ html[data-theme="light"] .p{background:var(--panel)}
   main{padding:16px 14px 92px}
   .grid{grid-template-columns:1fr;gap:16px}.p{grid-column:1/-1}
   .p{padding:18px 16px;border-radius:20px}
-  .cards{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:14px;margin:0 -14px;padding:2px 14px 14px;scrollbar-width:none}
+  .cards{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:32px;margin:0 -14px;padding:2px 14px 14px;scrollbar-width:none}
   .cards::-webkit-scrollbar{display:none}
-  .kc{flex:0 0 84%;scroll-snap-align:center;min-width:0}
+  .kc{flex:0 0 100%;scroll-snap-align:center;min-width:0}
   .rem{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
   .rt .d{font-size:22px}.rt .n{font-size:11px}
   .top h1{font-size:22px}
@@ -201,8 +201,8 @@ html[data-theme="light"] .p{background:var(--panel)}
   .sel select{padding:0 32px 0 14px;font-size:13.5px}
   .p{padding:14px;border-radius:18px}.p.bare{padding:0}
   .h{font-size:15px;margin-bottom:10px}
-  .cards{gap:10px;margin:0 -12px;padding:2px 12px 10px}
-  .kc{flex:0 0 78%;min-height:132px;padding:14px 16px;border-radius:20px}
+  .cards{gap:32px;margin:0 -12px;padding:2px 12px 10px}
+  .kc{flex:0 0 100%;min-height:132px;padding:14px 16px;border-radius:20px}
   .kc .big{font-size:24px;margin:auto 0 8px}.kc .chipi{width:28px;height:28px}
   .kc::after{width:130px;height:130px;border-width:20px}
   .rem{gap:8px}.rt{padding:10px 4px;border-radius:14px}.rt .d{font-size:22px}.rt.empty{min-height:76px}
@@ -236,3 +236,6 @@ html[data-theme="light"] .p{background:var(--panel)}
 #lock .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
 #lock .pad button{height:68px;width:68px;justify-self:center;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:inherit;font-size:24px;font-family:inherit;cursor:pointer}
 #lock .pad button:active{background:var(--line)}
+
+#cdots{display:none}
+@media(max-width:760px){#cdots{display:flex;gap:7px;justify-content:center;margin-top:2px}#cdots i{width:7px;height:7px;border-radius:50%;background:var(--faint);transition:.2s}#cdots i.on{background:var(--ink);width:18px;border-radius:4px}}

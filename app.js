@@ -409,3 +409,13 @@ function openSecurity(){
 lockScreen();
 renderNav();render();cached();(async()=>{const c=CFG();if(c.client&&c.sheet){try{await requestToken('')}catch(e){}}load()})();
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(reg=>{reg.addEventListener("updatefound",()=>{const w=reg.installing;w&&w.addEventListener("statechange",()=>{if(w.state==="installed"&&navigator.serviceWorker.controller){toast("Ny version finns",()=>location.reload());const t=$("#tu");if(t)t.textContent="Uppdatera"}})})}).catch(()=>{}));
+
+/* prickar under kortraden (mobil) */
+(function(){const el=document.getElementById("cards");if(!el)return;
+  const d=document.createElement("div");d.id="cdots";el.after(d);
+  const upd=()=>{const n=el.children.length;if(!n){d.innerHTML="";return}
+    const i=Math.round(el.scrollLeft/Math.max(1,el.clientWidth));
+    if(d.children.length!==n)d.innerHTML="<i></i>".repeat(n);
+    [...d.children].forEach((x,k)=>x.classList.toggle("on",k===i))};
+  el.addEventListener("scroll",upd,{passive:true});
+  new MutationObserver(upd).observe(el,{childList:true});upd()})();
