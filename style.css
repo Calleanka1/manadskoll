@@ -239,3 +239,8 @@ html[data-theme="light"] .p{background:var(--panel)}
 
 #cdots{display:none}
 @media(max-width:760px){#cdots{display:flex;gap:7px;justify-content:center;margin-top:2px}#cdots i{width:7px;height:7px;border-radius:50%;background:var(--faint);transition:.2s}#cdots i.on{background:var(--ink);width:18px;border-radius:4px}}
+
+/* liten uppdatera-knapp när inloggningen gått ut */
+.stale{display:inline-flex;white-space:nowrap;align-items:center;gap:6px;margin-top:6px;padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:var(--chip);color:var(--mute);font-size:12px;font-weight:600}
+.stale::before{content:"↻";color:var(--purple);font-size:13px}
+.stale:disabled{opacity:.6}

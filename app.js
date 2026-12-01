@@ -30,7 +30,10 @@ function normalize(r){
 const SCOPE="https://www.googleapis.com/auth/spreadsheets",CFGK="mk.g",CACHEK="mk.cache";
 const DEFAULT_SHEET="10YMil-B2nHldoVWdslymmVTAKLlssy7bEPiBRLVLEhQ";
 const CFG=()=>{try{return JSON.parse(localStorage.getItem(CFGK))||{}}catch(e){return{}}};
-const GS={token:"",exp:0,tc:null,res:null,rej:null};
+const GS={token:"",exp:0,tc:null,res:null,rej:null},TOKK="mk.tok";
+function saveTok(){try{GS.token?localStorage.setItem(TOKK,JSON.stringify({t:GS.token,e:GS.exp})):localStorage.removeItem(TOKK)}catch(e){}}
+function loadTok(){try{const o=JSON.parse(localStorage.getItem(TOKK));if(o&&o.t&&Date.now()<o.e){GS.token=o.t;GS.exp=o.e}else localStorage.removeItem(TOKK)}catch(e){}}
+const hasTok=()=>!!GS.token&&Date.now()<GS.exp;
 class AuthErr extends Error{constructor(){super("Du är inte inloggad");this.auth=true}}
 function gsiReady(){return new Promise((ok,no)=>{let n=0;const t=setInterval(()=>{if(window.google&&google.accounts&&google.accounts.oauth2){clearInterval(t);ok()}else if(++n>100){clearInterval(t);no(new Error("Kunde inte nå Google. Kontrollera nätverket."))}},100)})}
 async function requestToken(prompt){
@@ -38,14 +41,14 @@ async function requestToken(prompt){
   await gsiReady();
   return new Promise((res,rej)=>{
     if(!GS.tc||GS.cid!==c.client+"|"+(c.hint||"")){GS.cid=c.client+"|"+(c.hint||"");GS.tc=google.accounts.oauth2.initTokenClient({client_id:c.client,scope:SCOPE,hint:c.hint||undefined,
-      callback:r=>{if(r.error){GS.rej&&GS.rej(new Error(r.error_description||r.error));return}GS.token=r.access_token;GS.exp=Date.now()+(Number(r.expires_in||3600)-60)*1000;GS.res&&GS.res(r.access_token)},
+      callback:r=>{if(r.error){GS.rej&&GS.rej(new Error(r.error_description||r.error));return}GS.token=r.access_token;GS.exp=Date.now()+(Number(r.expires_in||3600)-60)*1000;saveTok();GS.res&&GS.res(r.access_token)},
       error_callback:e=>GS.rej&&GS.rej(new Error(e&&e.type==="popup_closed"?"Inloggningen avbröts":(e&&e.message)||"Inloggning misslyckades"))})}
     GS.res=res;GS.rej=rej;GS.tc.requestAccessToken({prompt})});
 }
 async function g(path,opt){
   if(!GS.token||Date.now()>GS.exp)throw new AuthErr();
   const c=CFG(),r=await fetch("https://sheets.googleapis.com/v4/spreadsheets/"+c.sheet+path,Object.assign({},opt,{headers:{Authorization:"Bearer "+GS.token,"Content-Type":"application/json"}}));
-  if(r.status===401){GS.token="";throw new AuthErr()}
+  if(r.status===401){GS.token="";GS.exp=0;saveTok();throw new AuthErr()}
   if(!r.ok){let m="";try{m=(await r.json()).error.message}catch(e){}throw new Error(m||("Fel "+r.status))}
   return r.json();
 }
@@ -82,6 +85,11 @@ const SHEETAPI={
 const call=(fn,args)=>SHEETAPI[fn](...(args||[]));
 let firstLoad=true;
 function banner(t){let b=$("#offl");if(!t){if(b)b.remove();return}if(!b){b=document.createElement("div");b.id="offl";b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:40;background:#B45309;color:#fff;text-align:center;padding:calc(6px + env(safe-area-inset-top)) 10px 6px;font-size:12.5px;font-weight:600";document.body.appendChild(b)}b.textContent=t}
+function stale(on){let b=$("#stale");if(!on){if(b)b.remove();return}
+  if(!b){b=document.createElement("button");b.id="stale";b.type="button";b.className="stale";
+    b.onclick=async()=>{b.disabled=true;try{await requestToken("");closeModal();await load()}catch(e){toast(e.message||"Inloggningen misslyckades")}finally{b.disabled=false}};
+    const s=$("#sub");s?s.after(b):document.body.prepend(b)}
+  b.textContent="Visar sparat · Uppdatera"}
 function autoMonth(){const has=i=>{const m=mstat(key(S.year,i));return m.spent||m.incAct||m.unpaid};
   if(has(S.mi))return;for(let i=11;i>=0;i--)if(has(i)){S.mi=i;return}}
 function showLogin(msg){
@@ -97,11 +105,11 @@ async function load(cb){
   try{
     const r=await call("getData");
     try{localStorage.setItem(CACHEK,JSON.stringify(r))}catch(e){}
-    S.data=normalize(r);S.loaded=true;banner("");
+    S.data=normalize(r);S.loaded=true;banner("");stale(false);
     if(firstLoad){firstLoad=false;autoMonth()}
     render();cb&&cb();
   }catch(e){
-    if(e.auth){cached();banner(S.loaded?"Inte inloggad. Du ser senast sparade uppgifter.":"");showLogin();return}
+    if(e.auth){cached();banner("");if(S.loaded)stale(true);else showLogin();return}
     cached();banner(S.loaded?"Ingen kontakt. Du ser senast sparade uppgifter.":"");
     toast("Kunde inte hämta data: "+(e&&e.message||e));
   }
@@ -115,7 +123,7 @@ function openConnect(first){
   const c=CFG();
   modal(`<form id="cf"><h3>Koppla till Google</h3><p style="color:var(--mute);margin:0 0 4px">Klistra in ditt OAuth-klient-ID från Google Cloud Console och Kalkylarkets ID.</p><label>OAuth-klient-ID</label><input name="client" required placeholder="123…apps.googleusercontent.com" autocomplete="off" value="${esc(c.client||"")}"><label>Din Google-mejl (valfritt, hoppar över kontoväljaren)</label><input name="hint" type="email" autocomplete="off" placeholder="namn@gmail.com" value="${esc(c.hint||"")}"><label>Kalkylarkets ID</label><input name="sheet" required autocomplete="off" value="${esc(c.sheet||DEFAULT_SHEET)}"><div class="note">Kalkylarkets ID är texten mellan /d/ och /edit i adressen.</div><div class="acts">${first?"":'<button type="button" class="btn soft" id="cc">Avbryt</button>'}<button type="button" class="btn soft" id="lo" style="margin-right:auto;color:var(--red)">Logga ut och rensa</button><button class="btn pri">Spara</button></div></form>`);
   if(!first)$("#cc").onclick=closeModal;
-  $("#lo").onclick=()=>{try{if(GS.token&&window.google&&google.accounts)google.accounts.oauth2.revoke(GS.token)}catch(e){}GS.token="";GS.exp=0;try{localStorage.removeItem(CACHEK)}catch(e){}S.data={payday:26,savePct:.1,carry:false,cats:[],expenses:[],bills:[],income:[],budget:[],goals:[]};S.loaded=false;render();closeModal();toast("Utloggad. Sparade uppgifter på enheten är borttagna.")};
+  $("#lo").onclick=()=>{try{if(GS.token&&window.google&&google.accounts)google.accounts.oauth2.revoke(GS.token)}catch(e){}GS.token="";GS.exp=0;saveTok();stale(false);try{localStorage.removeItem(CACHEK)}catch(e){}S.data={payday:26,savePct:.1,carry:false,cats:[],expenses:[],bills:[],income:[],budget:[],goals:[]};S.loaded=false;render();closeModal();toast("Utloggad. Sparade uppgifter på enheten är borttagna.")};
   $("#cf").onsubmit=e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));
     try{localStorage.setItem(CFGK,JSON.stringify({client:f.client.trim(),sheet:f.sheet.trim(),hint:(f.hint||"").trim()}))}catch(_){}
     GS.tc=null;closeModal();firstLoad=true;showLogin()};
@@ -370,10 +378,10 @@ const b64=a=>btoa(String.fromCharCode(...new Uint8Array(a)));
 async function pinHash(pin,salt){const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(pin),"PBKDF2",false,["deriveBits"]);
   return b64(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:Uint8Array.from(atob(salt),c=>c.charCodeAt(0)),iterations:200000},k,256))}
 async function pinSet(pin){const salt=b64(crypto.getRandomValues(new Uint8Array(16)));localStorage.setItem(PINK,JSON.stringify({salt,hash:await pinHash(pin,salt),fails:0,until:0}))}
-function wipeLocal(){try{localStorage.removeItem(CACHEK);localStorage.removeItem(PINK);localStorage.removeItem(CFGK)}catch(e){}}
+function wipeLocal(){try{localStorage.removeItem(TOKK);localStorage.removeItem(CACHEK);localStorage.removeItem(PINK);localStorage.removeItem(CFGK)}catch(e){}}
 let lockedAt=0,hiddenAt=0;
 function lockScreen(){
-  const p=PIN();if(!p||$("#lock"))return;
+  const p=PIN();if(!p)return false;if($("#lock"))return true;
   const d=document.createElement("div");d.id="lock";
   d.innerHTML=`<div class="lk"><div class="lkl">Månadskoll</div><div class="lkh" id="lkh">Ange PIN-kod</div><div class="dots" id="lkd"></div><div class="pad">${[1,2,3,4,5,6,7,8,9,"",0,"⌫"].map(k=>k===""?"<span></span>":`<button type="button" data-k="${k}">${k}</button>`).join("")}</div></div>`;
   document.body.appendChild(d);document.body.style.overflow="hidden";
@@ -386,11 +394,11 @@ function lockScreen(){
     if(q.fails>=10){wipeLocal();unlock();location.reload();return}
     q.until=q.fails>=3?Date.now()+Math.min(300,5*2**(q.fails-3))*1000:0;localStorage.setItem(PINK,JSON.stringify(q));
     msg(q.fails>=7?"Fel PIN. "+(10-q.fails)+" försök kvar innan data rensas":"Fel PIN-kod");v="";dots()};
-  const unlock=()=>{d.remove();document.body.style.overflow="";
-    const c=CFG();if(c.client&&c.sheet&&(!GS.token||Date.now()>GS.exp)){requestToken("").then(()=>{closeModal();load()}).catch(()=>{})}};
+  const unlock=()=>{d.remove();document.body.style.overflow="";start()};
   d.onclick=e=>{const b=e.target.closest("button");if(!b)return;const k=b.dataset.k;
     if(k==="⌫")v=v.slice(0,-1);else if(v.length<6)v+=k;dots();
     if(v.length>=4&&k!=="⌫"){clearTimeout(lockScreen.t);lockScreen.t=setTimeout(()=>{if(v.length>=4)try_()},v.length===6?0:450)}};
+  return true;
 }
 document.addEventListener("visibilitychange",()=>{if(document.hidden){hiddenAt=Date.now()}else if(PIN()&&hiddenAt&&Date.now()-hiddenAt>LOCK_AFTER){lockScreen()}});
 function openSecurity(){
@@ -406,8 +414,11 @@ function openSecurity(){
       if(f.a!==f.b)return $("#pe").textContent="PIN-koderna är olika";
       await pinSet(f.a);closeModal();toast("PIN-kod sparad")}};
 }
-lockScreen();
-renderNav();render();cached();load();
+/* Start: med giltig token hämtas färsk data direkt. Utan token visas sparade
+   uppgifter och en liten knapp. Google öppnas bara när du trycker. */
+function start(){const c=CFG();if(!c.client||!c.sheet||hasTok()||!S.loaded)load();else stale(true)}
+loadTok();renderNav();render();cached();
+if(!lockScreen())start();
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").then(reg=>{reg.addEventListener("updatefound",()=>{const w=reg.installing;w&&w.addEventListener("statechange",()=>{if(w.state==="installed"&&navigator.serviceWorker.controller){toast("Ny version finns",()=>location.reload());const t=$("#tu");if(t)t.textContent="Uppdatera"}})})}).catch(()=>{}));
 
 /* prickar under kortraden (mobil) */
