@@ -376,10 +376,10 @@ function openForm(kind,it){
   if(edit)$("#fd").onclick=()=>{if(!confirm("Ta bort raden?"))return;closeModal();api("deleteRow",[kind,it.id],"Borttaget")};
   $("#f").onsubmit=e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target)),a=Number(f.amount);if(!f.name||!(a>=0))return;
     const o={id:it?it.id:null,name:f.name.trim(),amount:a,rec:f.rec==="on"};
-    if(kind==="exp"){o.date=f.date;o.cat=f.cat;const k=pk(f.date);S.year=+k.slice(0,4);S.mi=+k.slice(5)-1}
+    let note="Sparat";if(kind==="exp"){o.date=f.date;o.cat=f.cat;const k=pk(f.date);if(k!==curKey())note=`Sparat i löneperioden för ${MN[+k.slice(5)-1].toLowerCase()} ${k.slice(0,4)}`}
     if(kind==="bill"){o.due=f.due;o.cat=f.cat;o.paid=f.paid==="Ja"}
     if(kind==="inc"){o.month=f.month;o.type=f.type}
-    closeModal();api({exp:"saveExpense",bill:"saveBill",inc:"saveIncome"}[kind],[o],"Sparat");};
+    closeModal();api({exp:"saveExpense",bill:"saveBill",inc:"saveIncome"}[kind],[o],note);};
 }
 function openBills(){
   const bs=[...D().bills].sort((a,b)=>b.due.localeCompare(a.due));

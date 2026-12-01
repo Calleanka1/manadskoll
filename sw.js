@@ -1,7 +1,7 @@
 /* Månadskoll service worker.
    Nätet först: du får alltid senaste versionen när du är uppkopplad.
    Utan nät startar appen från cachen. */
-const CACHE="mk-shell5";
+const CACHE="mk-shell6";
 const SHELL=["./","./index.html","./style.css","./app.js","./manifest.webmanifest","./icon-192.png","./icon-512.png","./favicon-32.png","./apple-touch-icon.png"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener("activate",e=>{e.waitUntil(self.clients.claim())});
