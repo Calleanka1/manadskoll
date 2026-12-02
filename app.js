@@ -60,10 +60,11 @@ const nm=v=>{const n=Number(v);if(!isFinite(n)||n<0)throw new Error("Ogiltigt be
 const dt=v=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(String(v)))throw new Error("Ogiltigt datum");return String(v)};
 const ser=v=>typeof v==="number"&&v>20000?new Date(Math.round((v-25569)*864e5)).toISOString().slice(0,10):String(v||"").slice(0,10);
 async function firstEmpty(sh){const j=await g("/values/"+rng(sh,"A2:B"));const v=j.values||[];for(let i=0;i<v.length;i++){const r=v[i]||[];if((r[0]===undefined||r[0]==="")&&(r[1]===undefined||r[1]===""))return i+2}return v.length+2}
+const MAXC=30;
 const KIND={exp:["Utgifter","D","G"],bill:["Räkningar","E","H"],inc:["Inkomster","D","E"]};
 const SHEETAPI={
   async getData(){
-    const q=["Inställningar!B1","Inställningar!A5:C14","Utgifter!A2:G","Räkningar!A2:H","Inkomster!A2:E"].map(a=>"ranges="+encodeURIComponent(a.replace(/^([^!]+)!/,"'$1'!"))).join("&");
+    const q=["Inställningar!B1","Inställningar!A5:C34","Utgifter!A2:G","Räkningar!A2:H","Inkomster!A2:E"].map(a=>"ranges="+encodeURIComponent(a.replace(/^([^!]+)!/,"'$1'!"))).join("&");
     const j=await g("/values:batchGet?"+q+"&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER");
     const V=j.valueRanges.map(x=>x.values||[]);
     const row=(r,i)=>({id:i+2,r:r||[]});
@@ -85,8 +86,8 @@ const SHEETAPI={
   async stopRec(kind,id){const k=KIND[kind],r=Number(id);if(!k||!k[2]||r<2)throw new Error("Ogiltig rad");await put(k[0],`${k[2]}${r}:${k[2]}${r}`,[[""]])},
   async deleteOne(kind,id,stopId){await SHEETAPI.deleteRow(kind,id);if(stopId)await SHEETAPI.stopRec(kind,stopId)},
   async saveSettings(o){const pd=Math.min(31,Math.max(1,Number(o.payday)||26));await put("Inställningar","B1:B1",[[pd]]);
-    const rows=[];for(let i=0;i<10;i++){const c=(o.cats||[])[i];rows.push(c?[clean(c.name).slice(0,60),clean(c.icon||"•").slice(0,8),Number(c.budget)||0]:["","",""])}
-    await put("Inställningar","A5:C14",rows)}
+    const rows=[];for(let i=0;i<MAXC;i++){const c=(o.cats||[])[i];rows.push(c?[clean(c.name).slice(0,60),clean(c.icon||"•").slice(0,8),Number(c.budget)||0]:["","",""])}
+    await put("Inställningar","A5:C34",rows)}
 };
 const call=(fn,args)=>SHEETAPI[fn](...(args||[]));
 
@@ -431,14 +432,20 @@ function openBills(){
   $("#bc").onclick=closeModal;$("#bn").onclick=()=>openForm("bill");
 }
 function openSettings(){
-  const d=D(),rows=Array.from({length:10},(_,i)=>d.cats[i]||{name:"",icon:"",budget:""});
+  const d=D(),n0=Math.min(MAXC,d.cats.length+1);
+  const row=(c,i)=>`<div class="crow" style="display:grid;grid-template-columns:1fr 64px 96px;gap:8px;margin-bottom:8px"><input name="n${i}" placeholder="Namn" value="${esc(c.name)}"><input name="i${i}" placeholder="🙂" value="${esc(c.icon)}" style="text-align:center"><input name="b${i}" type="number" min="0" placeholder="kr" value="${c.budget===""?"":c.budget}"></div>`;
   modal(`<form id="sf"><h3>Kategorier och inställningar</h3><label>Lönedag (dag i månaden)</label><input name="payday" type="number" min="1" max="31" value="${d.payday}">
-  <label>Kategorier: namn, ikon och budget per månad</label>${rows.map((c,i)=>`<div style="display:grid;grid-template-columns:1fr 64px 96px;gap:8px;margin-bottom:8px"><input name="n${i}" placeholder="Namn" value="${esc(c.name)}"><input name="i${i}" placeholder="🙂" value="${esc(c.icon)}" style="text-align:center"><input name="b${i}" type="number" min="0" placeholder="kr" value="${c.budget===""?"":c.budget}"></div>`).join("")}
-  <div class="note">Byter du namn på en kategori behåller gamla poster det gamla namnet. Lägg hellre till en ny kategori. Diagrammen visar högst 10.</div>
+  <label>Kategorier: namn, ikon och budget per månad</label><div id="crows">${Array.from({length:n0},(_,i)=>row(d.cats[i]||{name:"",icon:"",budget:""},i)).join("")}</div>
+  <button type="button" class="btn soft" id="addc" style="width:100%;margin-bottom:8px">＋ Ny kategori</button>
+  <div class="note">Byter du namn på en kategori behåller gamla poster det gamla namnet. Lägg hellre till en ny kategori. Du kan ha upp till ${MAXC}. För att ta bort en kategori tömmer du namnet.</div>
   <div class="acts"><button type="button" class="btn soft" id="sc">Avbryt</button><button class="btn pri">Spara</button></div></form>`);
+  let cnt=n0;
+  $("#addc").onclick=()=>{if(cnt>=MAXC){toast("Högst "+MAXC+" kategorier");return}
+    $("#crows").insertAdjacentHTML("beforeend",row({name:"",icon:"",budget:""},cnt));cnt++;
+    const inp=$("#crows").lastElementChild.querySelector("input");inp.focus();inp.scrollIntoView({block:"center"})};
   $("#sc").onclick=closeModal;
   $("#sf").onsubmit=e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target)),cats=[];
-    for(let i=0;i<10;i++){const n=(f["n"+i]||"").trim();if(n)cats.push({name:n,icon:(f["i"+i]||"").trim()||"•",budget:Number(f["b"+i])||0})}
+    for(let i=0;i<cnt;i++){const n=(f["n"+i]||"").trim();if(n)cats.push({name:n,icon:(f["i"+i]||"").trim()||"•",budget:Number(f["b"+i])||0})}
     closeModal();api("saveSettings",[{payday:Number(f.payday)||26,cats}],"Inställningarna är sparade")};
 }
 
