@@ -505,6 +505,10 @@ function openSecurity(){
    Lägg till en ny post ÖVERST med nästa nummer när appen ändras.
    Den visas en gång efter att PIN-koden är godkänd. */
 const NEWS=[
+ {n:3,d:"2026-12-03",t:"Nytt i Månadskoll",items:[
+  "Du kan nu ha upp till 30 kategorier. Under Mer > Kategorier finns knappen Ny kategori.",
+  "På mobilen visas ett nyckeltalskort i taget, med prickar under som visar vilket kort du ser.",
+  "Appen försöker inte längre logga in mot Google i bakgrunden vid start. Du loggar in när du anger PIN-koden eller trycker på knappen."]},
  {n:2,d:"2026-12-01",t:"Nytt i Månadskoll",items:[
   "Påminnelser visar nu alla kommande betalningar i månaden, även utgifter som hyra och lån. Tryck på summan för hela listan.",
   "Kvar att disponera visar månaden uppdelad i Betalt och Kommande.",
