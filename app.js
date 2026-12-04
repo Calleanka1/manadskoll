@@ -492,9 +492,9 @@ function lockScreen(force){
 document.addEventListener("visibilitychange",()=>{if(document.hidden){hiddenAt=Date.now();if(!$("#lock"))stamp()}else if(PIN()&&hiddenAt&&Date.now()-hiddenAt>LOCK_AFTER){lockScreen(true)}});
 function openSecurity(){
   const has=!!PIN();
-  modal(`<h3>Säkerhet</h3><p style="color:var(--mute);margin:0 0 14px">${has?"PIN-lås är på. Appen låses när du öppnar den och efter 30 sekunder i bakgrunden.":"Lägg till en PIN-kod så att ingen kan öppna appen om de får tag i din telefon."}</p><div class="acts" style="flex-wrap:wrap;gap:8px"><button class="btn pri" id="sp">${has?"Byt PIN-kod":"Ställ in PIN-kod"}</button>${has?'<button class="btn soft" id="sr">Ta bort PIN</button>':""}<button class="btn soft" id="ss">Utseende: ${(document.documentElement.dataset.style||"glass")==="glass"?"Glas":"Klassisk"}</button><button class="btn soft" id="sg">Google-koppling</button><button class="btn soft" id="sc">Stäng</button></div><div class="note">PIN-koden skyddar mot nyfikna blickar. Den ersätter inte skärmlåset på telefonen. Efter 10 felförsök rensas sparade uppgifter på enheten.</div>`);
+  modal(`<h3>Säkerhet</h3><p style="color:var(--mute);margin:0 0 14px">${has?"PIN-lås är på. Appen låses när du öppnar den och efter 30 sekunder i bakgrunden.":"Lägg till en PIN-kod så att ingen kan öppna appen om de får tag i din telefon."}</p><div class="acts" style="flex-wrap:wrap;gap:8px"><button class="btn pri" id="sp">${has?"Byt PIN-kod":"Ställ in PIN-kod"}</button>${has?'<button class="btn soft" id="sr">Ta bort PIN</button>':""}<button class="btn soft" id="ss">Utseende: ${({glass:"Glas",frost:"Frost",classic:"Klassisk"})[document.documentElement.dataset.style||"glass"]||"Glas"}</button><button class="btn soft" id="sg">Google-koppling</button><button class="btn soft" id="sc">Stäng</button></div><div class="note">PIN-koden skyddar mot nyfikna blickar. Den ersätter inte skärmlåset på telefonen. Efter 10 felförsök rensas sparade uppgifter på enheten.</div>`);
   $("#sc").onclick=closeModal;$("#sg").onclick=()=>openConnect(false);
-  $("#ss").onclick=()=>{const n=(document.documentElement.dataset.style||"glass")==="glass"?"classic":"glass";document.documentElement.dataset.style=n;try{localStorage.setItem("mk.style",n)}catch(e){}openSecurity()};
+  $("#ss").onclick=()=>{const cur=document.documentElement.dataset.style||"glass",n=({glass:"frost",frost:"classic",classic:"glass"})[cur]||"glass";document.documentElement.dataset.style=n;try{localStorage.setItem("mk.style",n)}catch(e){}openSecurity()};
   if(has)$("#sr").onclick=()=>{localStorage.removeItem(PINK);closeModal();toast("PIN borttagen")};
   $("#sp").onclick=()=>{
     modal(`<form id="pf"><h3>${has?"Byt":"Ny"} PIN-kod</h3><label>4–6 siffror</label><input name="a" inputmode="numeric" pattern="\\d{4,6}" maxlength="6" required autocomplete="off" type="password"><label>Upprepa</label><input name="b" inputmode="numeric" pattern="\\d{4,6}" maxlength="6" required autocomplete="off" type="password"><div id="pe" class="note"></div><div class="acts"><button type="button" class="btn soft" id="pc">Avbryt</button><button class="btn pri">Spara</button></div></form>`);
@@ -510,6 +510,9 @@ function openSecurity(){
    Lägg till en ny post ÖVERST med nästa nummer när appen ändras.
    Den visas en gång efter att PIN-koden är godkänd. */
 const NEWS=[
+ {n:6,d:"2026-12-04",t:"Nytt i Månadskoll",items:[
+  "Nytt utseende: Frost, med ljust frostat glas i lila, rosa och blått.",
+  "Byt utseende under Mer > Säkerhet > Utseende. Varje tryck går vidare till nästa: Glas, Frost och Klassisk."]},
  {n:5,d:"2026-12-04",t:"Nytt i Månadskoll",items:[
   "Nytt utseende: Glas, med frostade kort, orange accent och en flytande meny längst ner.",
   "Du kan byta tillbaka till det gamla utseendet under Mer > Säkerhet > Utseende."]},
