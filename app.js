@@ -450,7 +450,11 @@ function openSettings(){
 }
 
 /* ---------- PIN-lås ---------- */
-const PINK="mk.pin",LOCK_AFTER=30000;
+const PINK="mk.pin",LOCK_AFTER=300000,SESSK="mk.sess";
+const stamp=()=>{try{sessionStorage.setItem(SESSK,String(Date.now()))}catch(e){}};
+const fresh=()=>{try{return Date.now()-(+sessionStorage.getItem(SESSK)||0)<LOCK_AFTER}catch(e){return false}};
+/* Pull-to-refresh laddar om sidan men räknas inte som att appen stängts: koden kommer först efter 5 min utan aktivitet. */
+["pointerdown","touchstart","keydown"].forEach(ev=>document.addEventListener(ev,()=>{if(!$("#lock"))stamp()},{passive:true,capture:true}));
 const PIN=()=>{try{return JSON.parse(localStorage.getItem(PINK))}catch(e){return null}};
 const b64=a=>btoa(String.fromCharCode(...new Uint8Array(a)));
 async function pinHash(pin,salt){const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(pin),"PBKDF2",false,["deriveBits"]);
@@ -458,8 +462,8 @@ async function pinHash(pin,salt){const k=await crypto.subtle.importKey("raw",new
 async function pinSet(pin){const salt=b64(crypto.getRandomValues(new Uint8Array(16)));localStorage.setItem(PINK,JSON.stringify({salt,hash:await pinHash(pin,salt),len:pin.length,fails:0,until:0}))}
 function wipeLocal(){try{localStorage.removeItem(TOKK);localStorage.removeItem(CACHEK);localStorage.removeItem(PINK);localStorage.removeItem(CFGK)}catch(e){}}
 let lockedAt=0,hiddenAt=0;
-function lockScreen(){
-  const p=PIN();if(!p)return false;if($("#lock"))return true;
+function lockScreen(force){
+  const p=PIN();if(!p)return false;if($("#lock"))return true;if(!force&&fresh())return false;
   const d=document.createElement("div");d.id="lock";
   d.innerHTML=`<div class="lk"><div class="lkl">Månadskoll</div><div class="lkh" id="lkh">Ange PIN-kod</div><div class="dots" id="lkd"></div><div class="pad">${[1,2,3,4,5,6,7,8,9,"",0,"⌫"].map(k=>k===""?"<span></span>":`<button type="button" data-k="${k}">${k}</button>`).join("")}</div></div>`;
   document.body.appendChild(d);document.body.style.overflow="hidden";
@@ -475,7 +479,7 @@ function lockScreen(){
     if(q.fails>=10){wipeLocal();unlock();location.reload();return}
     q.until=q.fails>=3?Date.now()+Math.min(300,5*2**(q.fails-3))*1000:0;localStorage.setItem(PINK,JSON.stringify(q));
     msg(q.fails>=7?"Fel PIN. "+(10-q.fails)+" försök kvar innan data rensas":"Fel PIN-kod");v="";dots()};
-  const unlock=()=>{d.remove();document.body.style.overflow="";start()};
+  const unlock=()=>{stamp();d.remove();document.body.style.overflow="";start()};
   d.onclick=e=>{const b=e.target.closest("button");if(!b)return;const k=b.dataset.k;
     if(k==="⌫")v=v.slice(0,-1);else if(v.length<6)v+=k;dots();
     clearTimeout(lockScreen.t);if(k==="⌫"||v.length<4)return;
@@ -485,7 +489,7 @@ function lockScreen(){
     else{try_(false);lockScreen.t=setTimeout(()=>{if(v.length>=4&&v.length<6)try_()},2500)}}; // 4–5 siffror: tyst koll, fel först efter 2,5 s paus
   return true;
 }
-document.addEventListener("visibilitychange",()=>{if(document.hidden){hiddenAt=Date.now()}else if(PIN()&&hiddenAt&&Date.now()-hiddenAt>LOCK_AFTER){lockScreen()}});
+document.addEventListener("visibilitychange",()=>{if(document.hidden){hiddenAt=Date.now();if(!$("#lock"))stamp()}else if(PIN()&&hiddenAt&&Date.now()-hiddenAt>LOCK_AFTER){lockScreen(true)}});
 function openSecurity(){
   const has=!!PIN();
   modal(`<h3>Säkerhet</h3><p style="color:var(--mute);margin:0 0 14px">${has?"PIN-lås är på. Appen låses när du öppnar den och efter 30 sekunder i bakgrunden.":"Lägg till en PIN-kod så att ingen kan öppna appen om de får tag i din telefon."}</p><div class="acts" style="flex-wrap:wrap;gap:8px"><button class="btn pri" id="sp">${has?"Byt PIN-kod":"Ställ in PIN-kod"}</button>${has?'<button class="btn soft" id="sr">Ta bort PIN</button>':""}<button class="btn soft" id="sg">Google-koppling</button><button class="btn soft" id="sc">Stäng</button></div><div class="note">PIN-koden skyddar mot nyfikna blickar. Den ersätter inte skärmlåset på telefonen. Efter 10 felförsök rensas sparade uppgifter på enheten.</div>`);
@@ -505,6 +509,8 @@ function openSecurity(){
    Lägg till en ny post ÖVERST med nästa nummer när appen ändras.
    Den visas en gång efter att PIN-koden är godkänd. */
 const NEWS=[
+ {n:4,d:"2026-12-04",t:"Nytt i Månadskoll",items:[
+  "Uppdaterar du genom att dra nedåt kommer PIN-koden inte längre fram. Koden efterfrågas när appen har varit stängd eller i bakgrunden i mer än 5 minuter."]},
  {n:3,d:"2026-12-03",t:"Nytt i Månadskoll",items:[
   "Du kan nu ha upp till 30 kategorier. Under Mer > Kategorier finns knappen Ny kategori.",
   "På mobilen visas ett nyckeltalskort i taget, med prickar under som visar vilket kort du ser.",
