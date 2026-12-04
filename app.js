@@ -271,6 +271,8 @@ function donut(el,items,total,label){
 
 /* ---------- render ---------- */
 const SVG={
+ lock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>',
+ palette:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-.9 2-1.8 0-1.3-1-1.5-1-2.7 0-1 .8-1.5 1.8-1.5H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></svg>',
  grid:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>',
  chart:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
  bill:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>',
@@ -348,7 +350,7 @@ function render(){
     <div class="sm">${bud>0?`${Math.round(cur/bud*100)} % av budget (${kr(bud)})`:"Ingen budget angiven"} · mot förra månaden</div></div>`};
   $("#sum").innerHTML=tile("Inkomst",M.incAct,pm.incAct,M.incBud,"var(--sky)",true,"a",Y.map(m=>m.incAct))+tile("Utgifter",M.spent,pm.spent,M.budSpend,"var(--pink)",false,"b",Y.map(m=>m.spent));
   // snabbval
-  $("#quick").innerHTML=`<button class="qb" data-q="exp">${SVG.plus}Ny utgift</button><button class="qb" data-q="bill">${SVG.bill}Ny räkning</button><button class="qb" data-q="inc">${SVG.inc}Ny inkomst</button><button class="qb" data-q="cat">${SVG.table}Kategorier</button><button class="qb" data-q="ref">${SVG.reset}Uppdatera</button><button class="qb" data-q="all">${SVG.grid}Alla räkningar</button><button class="qb" data-q="sec">${SVG.reset}Säkerhet</button><button class="btn pri wide" style="grid-column:1/-1" data-q="rep">Öppna årsrapport ›</button>`;
+  $("#quick").innerHTML=`<button class="qb" data-q="exp">${SVG.plus}Ny utgift</button><button class="qb" data-q="bill">${SVG.bill}Ny räkning</button><button class="qb" data-q="inc">${SVG.inc}Ny inkomst</button><button class="qb" data-q="cat">${SVG.table}Kategorier</button><button class="qb" data-q="ref">${SVG.reset}Uppdatera</button><button class="qb" data-q="all">${SVG.grid}Alla räkningar</button><button class="qb" data-q="sec">${SVG.lock}Säkerhet</button><button class="qb" data-q="thm">${SVG.palette}Teman</button><button class="btn pri wide" style="grid-column:1/-1" data-q="rep">Öppna årsrapport ›</button>`;
   // budget mot utfall
   const br=M.rows.filter(r=>r.bud>0||r.act>0).sort((a,b)=>b.act-a.act);
   $("#bars").innerHTML=br.length?br.map(r=>{const mx=Math.max(r.bud,r.act,1),cl=r.bud>0&&r.act>r.bud?"over":r.bud>0&&r.act>=.9*r.bud?"near":"";
@@ -387,6 +389,7 @@ document.addEventListener("click",e=>{
   if(q==="all")openBills();
   if(q==="due")openDue();
   if(q==="sec")openSecurity();
+  if(q==="thm")openThemes();
   if(q==="rep")document.getElementById("sTbl").scrollIntoView({behavior:"smooth"});
 });
 window.addEventListener("resize",(()=>{let t;return()=>{clearTimeout(t);t=setTimeout(render,120)}})());
@@ -449,6 +452,22 @@ function openSettings(){
     closeModal();api("saveSettings",[{payday:Number(f.payday)||26,cats}],"Inställningarna är sparade")};
 }
 
+/* ---------- Teman: lägg till nya i listan nedan ---------- */
+const THEMES=[
+ {id:"glass",name:"Glas",desc:"Mörkt frostat glas med orange accent",sw:["#0B0806","#FF9A2E","#F97316"]},
+ {id:"frost",name:"Frost",desc:"Ljust pastellglas i lila, rosa och blått",sw:["#F3EEFF","#7C5CFF","#FF8AD0"]},
+ {id:"classic",name:"Klassisk",desc:"Det ursprungliga mörka utseendet med lila",sw:["#080D1B","#8B5CF6","#38BDF8"]}
+];
+const curTheme=()=>document.documentElement.dataset.style||"glass";
+function openThemes(){
+  const cur=curTheme();
+  modal(`<h3>Teman</h3><p style="color:var(--mute);margin:0 0 14px">Välj utseende. Det sparas på den här enheten.</p><div id="thl" style="display:grid;gap:10px">${THEMES.map(t=>`<button type="button" data-th="${t.id}" style="display:flex;align-items:center;gap:14px;text-align:left;padding:12px 14px;border-radius:20px;border:1.5px solid ${t.id===cur?"var(--purple)":"var(--line)"};background:var(--panel2);width:100%"><span style="width:58px;height:58px;border-radius:16px;flex:none;background:linear-gradient(135deg,${t.sw[0]} 0 45%,${t.sw[1]} 45% 75%,${t.sw[2]} 75%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)"></span><span style="flex:1;min-width:0"><b style="display:block;font-size:15px">${t.name}</b><span style="color:var(--mute);font-size:12.5px">${t.desc}</span></span>${t.id===cur?`<span style="color:var(--purple)">${SVG.check}</span>`:""}</button>`).join("")}</div><div class="acts"><button class="btn soft" id="thc">Stäng</button></div>`);
+  $("#thc").onclick=closeModal;
+  $("#thl").onclick=e=>{const b=e.target.closest("[data-th]");if(!b)return;
+    document.documentElement.dataset.style=b.dataset.th;try{localStorage.setItem("mk.style",b.dataset.th)}catch(_){}
+    openThemes()};
+}
+
 /* ---------- PIN-lås ---------- */
 const PINK="mk.pin",LOCK_AFTER=300000,SESSK="mk.sess";
 const stamp=()=>{try{sessionStorage.setItem(SESSK,String(Date.now()))}catch(e){}};
@@ -492,9 +511,8 @@ function lockScreen(force){
 document.addEventListener("visibilitychange",()=>{if(document.hidden){hiddenAt=Date.now();if(!$("#lock"))stamp()}else if(PIN()&&hiddenAt&&Date.now()-hiddenAt>LOCK_AFTER){lockScreen(true)}});
 function openSecurity(){
   const has=!!PIN();
-  modal(`<h3>Säkerhet</h3><p style="color:var(--mute);margin:0 0 14px">${has?"PIN-lås är på. Appen låses när du öppnar den och efter 30 sekunder i bakgrunden.":"Lägg till en PIN-kod så att ingen kan öppna appen om de får tag i din telefon."}</p><div class="acts" style="flex-wrap:wrap;gap:8px"><button class="btn pri" id="sp">${has?"Byt PIN-kod":"Ställ in PIN-kod"}</button>${has?'<button class="btn soft" id="sr">Ta bort PIN</button>':""}<button class="btn soft" id="ss">Utseende: ${({glass:"Glas",frost:"Frost",classic:"Klassisk"})[document.documentElement.dataset.style||"glass"]||"Glas"}</button><button class="btn soft" id="sg">Google-koppling</button><button class="btn soft" id="sc">Stäng</button></div><div class="note">PIN-koden skyddar mot nyfikna blickar. Den ersätter inte skärmlåset på telefonen. Efter 10 felförsök rensas sparade uppgifter på enheten.</div>`);
+  modal(`<h3>Säkerhet</h3><p style="color:var(--mute);margin:0 0 14px">${has?"PIN-lås är på. Appen låses när du öppnar den och efter 30 sekunder i bakgrunden.":"Lägg till en PIN-kod så att ingen kan öppna appen om de får tag i din telefon."}</p><div class="acts" style="flex-wrap:wrap;gap:8px"><button class="btn pri" id="sp">${has?"Byt PIN-kod":"Ställ in PIN-kod"}</button>${has?'<button class="btn soft" id="sr">Ta bort PIN</button>':""}<button class="btn soft" id="sg">Google-koppling</button><button class="btn soft" id="sc">Stäng</button></div><div class="note">PIN-koden skyddar mot nyfikna blickar. Den ersätter inte skärmlåset på telefonen. Efter 10 felförsök rensas sparade uppgifter på enheten.</div>`);
   $("#sc").onclick=closeModal;$("#sg").onclick=()=>openConnect(false);
-  $("#ss").onclick=()=>{const cur=document.documentElement.dataset.style||"glass",n=({glass:"frost",frost:"classic",classic:"glass"})[cur]||"glass";document.documentElement.dataset.style=n;try{localStorage.setItem("mk.style",n)}catch(e){}openSecurity()};
   if(has)$("#sr").onclick=()=>{localStorage.removeItem(PINK);closeModal();toast("PIN borttagen")};
   $("#sp").onclick=()=>{
     modal(`<form id="pf"><h3>${has?"Byt":"Ny"} PIN-kod</h3><label>4–6 siffror</label><input name="a" inputmode="numeric" pattern="\\d{4,6}" maxlength="6" required autocomplete="off" type="password"><label>Upprepa</label><input name="b" inputmode="numeric" pattern="\\d{4,6}" maxlength="6" required autocomplete="off" type="password"><div id="pe" class="note"></div><div class="acts"><button type="button" class="btn soft" id="pc">Avbryt</button><button class="btn pri">Spara</button></div></form>`);
@@ -510,6 +528,9 @@ function openSecurity(){
    Lägg till en ny post ÖVERST med nästa nummer när appen ändras.
    Den visas en gång efter att PIN-koden är godkänd. */
 const NEWS=[
+ {n:7,d:"2026-12-04",t:"Nytt i Månadskoll",items:[
+  "Ny knapp Teman under Mer. Där samlas alla utseenden med förhandsvisning, och du byter med ett tryck.",
+  "Säkerhet har fått en egen ikon."]},
  {n:6,d:"2026-12-04",t:"Nytt i Månadskoll",items:[
   "Nytt utseende: Frost, med ljust frostat glas i lila, rosa och blått.",
   "Byt utseende under Mer > Säkerhet > Utseende. Varje tryck går vidare till nästa: Glas, Frost och Klassisk."]},
